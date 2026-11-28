@@ -120,6 +120,10 @@ run = "bash scripts/uv-project.sh check >/dev/null && .venv/bin/python -B script
 description = "Read-only attribution of the GNOME InputCapture requester (W01): process, autostart, Deskflow TLS peers and listener; no event capture, no sudo"
 run = "bash scripts/uv-project.sh check >/dev/null && .venv/bin/python -B scripts/audit-input-capture.py"
 
+[tasks.audit-drift]
+description = "Read-only PASS/WARN/FAIL/NOT_RUN summary over the existing audits plus GNOME lock, last Restic backup and disk usage (W09); exit 2 on FAIL; no sudo"
+run = "bash scripts/uv-project.sh check >/dev/null && .venv/bin/python -B scripts/audit-workstation-drift.py"
+
 [tasks.capture-etc]
 description = "Copy /etc files listed in files/etc-manifest.txt into files/etc with secrets redacted; no sudo"
 run = "bash scripts/capture-etc.sh"
