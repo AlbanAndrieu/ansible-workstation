@@ -360,3 +360,9 @@
           # Block all other forwarded traffic to Docker containers from external interface
           -A DOCKER-USER -i {{ ansible_default_ipv4.interface }} -j DROP
         create: false
+
+# Opt-in EDR agent: a third-party APT repository and a root daemon.
+- name: workstation | Load optional Wazuh agent
+  ansible.builtin.import_tasks: security_wazuh_agent.yml
+  when: workstation_wazuh_agent_enabled | bool
+  tags: [security, wazuh]
