@@ -133,6 +133,61 @@ préférable à un faux `secure`.
 `iptables -P DROP`, `nft flush ruleset`, désactivation de
 `ip_forward` ou modification de `/etc/docker/daemon.json`.
 
+## Observer le comportement réseau de la workstation (29/11/2026)
+
+**Constat :** ntopng (Community) et Suricata tournent sur TrueNAS en `network_mode: host`
+sur `br0`. Le LAN est commuté et la workstation sort par le R7000 : ces sondes ne voient
+que ce qui touche TrueNAS (NFS, Nexus, Pi-hole `*.int`, Talos). Le DNS public part en DoT
+vers Cloudflare : Pi-hole ne voit pas non plus ces requêtes. Scanopy découvre les hôtes et
+services, il n'observe pas les flux. Le scan WAN externe (29/11) prouve que rien n'entre ;
+rien ne mesure aujourd'hui ce qui **sort**.
+
+**Codé le 29/11 : miroir logiciel VXLAN** (`tasks/network_traffic_mirror.yml`, opt-in
+`workstation_traffic_mirror_enabled`). Des filtres `tc` sur `eno1` copient tout le trafic de
+la workstation, sauf celui de ou vers `172.17.0.24`, dans un tunnel VXLAN (VNI 4242, UDP 4789)
+vers TrueNAS. Suricata et ntopng capturent `br0` et décodent eux-mêmes le VXLAN : sonde du
+29/11 avec des adresses RFC 5737, Suricata a journalisé la requête DNS interne
+(`"pkt_src":"vxlan encapsulation"`) et ntopng a créé les hôtes internes. Rien à changer sur
+TrueNAS. Garde-fous :
+
+- le trafic TrueNAS (NFS, Nexus, Pi-hole) n'est pas copié : `br0` le voit déjà, et les paquets
+  VXLAN, destinés à TrueNAS, ne bouclent pas ;
+- les copies sont limitées à 200 Mbit/s par un `tbf` sur `nabmirror0`, jamais le trafic réel ;
+- arrêt : `sudo systemctl disable --now nabla-traffic-mirror` retire filtres et interface ;
+- effet de bord connu : une copie plus grande que 1 450 octets abaisse la PMTU mise en cache
+  vers cette destination (exception de 10 min), donc un MSS ~3 % plus petit en envoi ;
+- TrueNAS répond « port unreachable » aux paquets VXLAN, limité par le noyau à ~1/s.
+
+Statut : `TESTED` (dry-run, tests de contrat, sonde réceptrice) ; `NOT_RUN` sur l'hôte.
+Application par le propriétaire :
+`ansible-playbook playbooks/workstation.yml --tags mirror -e workstation_traffic_mirror_enabled=true -K`.
+
+Il rend inutiles Suricata sur `eno1` (ancienne proposition 2) et, pour la workstation seule,
+le port miroir matériel (4).
+
+| Ordre | Proposition | Ce qu'on gagne | Coût / risque |
+| --- | --- | --- | --- |
+| 1 | **OpenSnitch** sur la workstation (paquet Ubuntu), d'abord en mode *allow* + journal | Chaque connexion sortante attribuée à un **processus** (chemin, UID) : le vrai « comportement réseau » d'un poste ; export syslog vers Wazuh | Un démon de plus dans le chemin réseau ; démarrer en journal seul, sans bloquer |
+| 2 | **Suricata sur `eno1`** de la workstation (af-packet, ET Open, `HOME_NET=172.17.0.0/24`), `eve.json` vers CrowdSec et Wazuh déjà en place | Mêmes règles IDS que TrueNAS, sur le trafic qui leur échappe : C2, TLS/JA4 suspects, DNS anormal | CPU modéré ; règles à mettre à jour (timer `suricata-update`) |
+| 3 | **ntopng** : alertes comportementales Community (hôte qui scanne, DNS vers un résolveur non local, IP en liste noire) envoyées en syslog/webhook vers Wazuh ou Slack | Exploite ce qui est déjà capturé sur `br0` (accès NAS, Talos) | Réglage du bruit ; la collecte NetFlow/sFlow de la workstation exige nProbe (licence) : ne pas l'acheter avant 1 et 2 |
+| 4 | **Port miroir** (switch administrable entre R7000 et LAN) vers une 2ᵉ interface TrueNAS | ntopng + Suricata voient **tout** le LAN, workstation comprise, sans agent | Matériel à acheter ; le R7000 d'origine n'a pas de SPAN |
+| 5 | **Scanopy** : découverte planifiée de `172.17.0.0/24` et comparaison avec `mise run audit-drift` (W09) | Alerte quand un nouveau port ou un nouvel hôte apparaît (dérive d'exposition) | Faible ; garder l'exécution sur le LAN seulement |
+| 6 | DNS public via Pi-hole/AdGuard (qui ressortent en DoH Cloudflare) au lieu du DoT direct | Journal DNS complet de la workstation | Revient sur l'arbitrage du split DNS (W07) : à décider, pas à appliquer d'office |
+
+Recommandation : appliquer le miroir, puis 1 (OpenSnitch) ; 3 en parallèle côté nabla-compose ;
+4 seulement si l'on veut couvrir les autres appareils du LAN.
+
+### Ce qui manque pour un diagnostic lisible (constat du 29/11)
+
+| Manque | Constat | Correction proposée (dépôt) |
+| --- | --- | --- |
+| Rotation de `eve.json` | 75 Go sur `/mnt/cpool/suricata/log`, plus `stats.log` 7 Go ; aucune rotation | `logrotate` ou `outputs.eve-log.rotate-interval` + rétention 7 j (nabla-compose) |
+| Tableau Suricata | Alloy envoie déjà `eve.json` dans Loki (`job="suricata"`), aucun dashboard Grafana | Dashboard Loki : alertes par signature/sévérité, DNS/TLS SNI par hôte, filtre `pkt_src="vxlan encapsulation"` = workstation (nabla-compose) |
+| Historique ntopng | RRD en tmpfs (perdu au redémarrage), alertes de flux coupées (bruit `br0`) | Métriques hôte/application vers Prometheus ou InfluxDB, alertes réactivées pour `172.17.0.57` seulement (nabla-compose) |
+| Processus derrière un flux | Ni Suricata ni ntopng ne savent quel programme parle | OpenSnitch (proposition 1), journal vers Wazuh (ansible-workstation) |
+| Noms DNS publics | DoT direct vers Cloudflare : le contenu DNS est chiffré dans la copie | Suricata garde le SNI TLS ; journal DNS complet seulement avec la proposition 6 |
+| Alertes actionnables | Rien ne prévient d'un nouveau flux sortant anormal | Règle Grafana/Loki sur les alertes Suricata de la workstation vers Slack (nabla-compose) |
+
 ## Documentation technique de référence
 
 - [Docker — packet filtering and firewalls](https://docs.docker.com/engine/network/packet-filtering-firewalls/)

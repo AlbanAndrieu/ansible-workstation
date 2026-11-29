@@ -44,3 +44,9 @@
   ansible.builtin.import_tasks: network_split_dns.yml
   when: workstation_split_dns_enabled | bool
   tags: [dns]
+
+# W04: opt-in, it adds a VXLAN device and tc filters on eno1.
+- name: workstation | Load optional traffic mirror to TrueNAS Suricata and ntopng
+  ansible.builtin.import_tasks: network_traffic_mirror.yml
+  when: workstation_traffic_mirror_enabled | bool
+  tags: [network, mirror]
