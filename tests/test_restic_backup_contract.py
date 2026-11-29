@@ -23,6 +23,20 @@ class ResticBackupContract(unittest.TestCase):
             if task.get("become"):
                 self.assertEqual(task["when"], "restic_write", task["name"])
 
+    def test_existing_repository_never_gets_a_new_password(self):
+        # A reinstall keeps the repository on TrueNAS but loses the TPM credential.
+        names = [t["name"] for t in play()["tasks"]]
+        guard = names.index("Refuse a new password for an existing repository")
+        self.assertLess(
+            guard,
+            names.index("Generate the repository password once, TPM-encrypted"),
+        )
+        task = play()["tasks"][guard]
+        self.assertIn(
+            'select(.name == "restic workstation")',
+            task["ansible.builtin.assert"]["fail_msg"],
+        )
+
     def test_password_never_in_git_or_unit(self):
         for path in UNITS.iterdir():
             text = path.read_text()

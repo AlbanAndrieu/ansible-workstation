@@ -206,6 +206,12 @@ workstation_traffic_mirror_vni: 4242
 workstation_traffic_mirror_rate: 200mbit
 
 # W04 opt-in: OpenSnitch, log-only (allow everything, no prompt), connection events to syslog.
+# Opt-in: Wazuh agent towards the Wazuh manager App on TrueNAS (nabla-compose apps/wazuh).
+# Version pinned to the manager's (4.14.7 on 29/11/2026): an agent newer than its manager is refused.
+workstation_wazuh_agent_enabled: false
+workstation_wazuh_manager: 172.17.0.24
+workstation_wazuh_agent_version: 4.14.7-1
+
 workstation_opensnitch_enabled: false
 # The GUI prompts for every unknown connection while it runs: off unless explicitly wanted.
 workstation_opensnitch_ui: false

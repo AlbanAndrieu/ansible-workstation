@@ -188,6 +188,15 @@ rsyslog vers Alloy. Application `NOT_RUN` :
 `ansible-playbook playbooks/workstation.yml --tags opensnitch -e workstation_opensnitch_enabled=true -K`.
 Retour arrière : `sudo systemctl disable --now opensnitch`.
 
+**Agent Wazuh codé le 29/11** (`tasks/security_wazuh_agent.yml`, opt-in, `--tags wazuh`) : dépôt
+officiel Wazuh 4.x (deb822 signé), `wazuh-agent` épinglé et bloqué (`hold`) sur la version du
+manager TrueNAS (4.14.7, App `wazuh`, aucun agent enregistré au 29/11), manager `172.17.0.24`.
+Constat : l'enrôlement du manager est **ouvert sans mot de passe** (`<use_password>no</use_password>`,
+TCP 1515 publié sur `0.0.0.0`) ; n'importe quel hôte du LAN peut s'enregistrer. À durcir côté
+nabla-compose (mot de passe d'enrôlement dans Vaultwarden). Le manager ne lit pas encore
+`eve.json` de Suricata (intégration à ajouter côté nabla-compose). Application `NOT_RUN` :
+`ansible-playbook playbooks/workstation.yml --tags wazuh -e workstation_wazuh_agent_enabled=true -K`.
+
 ### Ce qui manque pour un diagnostic lisible (constat du 29/11)
 
 | Manque | Constat | Correction proposée (dépôt) |

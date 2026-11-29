@@ -83,6 +83,29 @@
       become: true
       when: restic_write
 
+    # After a reinstall the TPM credential is gone but the repository on TrueNAS is not: a new random
+    # password would never open it. Restore it from Vaultwarden (docs/reinstall-workstation.md).
+    - name: Read whether the repository and the TPM credential exist
+      ansible.builtin.stat:
+        path: "{{ item.path }}"
+      loop:
+        - { path: "{{ restic_repository }}/config", become: false }
+        - { path: /etc/credstore.encrypted/restic.password, become: true }
+      become: "{{ item.become }}"
+      register: restic_password_state
+      when: restic_write
+
+    - name: Refuse a new password for an existing repository
+      ansible.builtin.assert:
+        that:
+          - not (restic_password_state.results[0].stat.exists and not restic_password_state.results[1].stat.exists)
+        fail_msg: >-
+          {{ restic_repository }} exists but /etc/credstore.encrypted/restic.password does not: restore it first with
+          bw list items --search restic | jq -j '[.[] | select(.name == "restic workstation")][0].login.password'
+          | sudo systemd-creds encrypt --name=restic.password - /etc/credstore.encrypted/restic.password
+        quiet: true
+      when: restic_write
+
     - name: Generate the repository password once, TPM-encrypted
       ansible.builtin.shell:
         cmd: >-
