@@ -204,6 +204,39 @@ workstation_traffic_mirror_interface: eno1
 workstation_traffic_mirror_collector: 172.17.0.24
 workstation_traffic_mirror_vni: 4242
 workstation_traffic_mirror_rate: 200mbit
+
+# W04 opt-in: OpenSnitch, log-only (allow everything, no prompt), connection events to syslog.
+workstation_opensnitch_enabled: false
+# The GUI prompts for every unknown connection while it runs: off unless explicitly wanted.
+workstation_opensnitch_ui: false
+workstation_opensnitch_config:
+  Server:
+    Address: unix:///tmp/osui.sock
+    LogFile: /var/log/opensnitchd.log
+    Loggers:
+      - Name: syslog
+        Server: ""
+        Protocol: ""
+        Format: rfc5424
+        Tag: opensnitchd
+        Workers: 2
+  DefaultAction: allow
+  DefaultDuration: once
+  InterceptUnknown: false
+  ProcMonitorMethod: ebpf
+  LogLevel: 2
+  LogUTC: true
+  LogMicro: false
+  Firewall: nftables
+  Rules:
+    Path: /etc/opensnitchd/rules/
+  Stats:
+    MaxEvents: 150
+    MaxStats: 25
+    Workers: 6
+  Internal:
+    GCPercent: 100
+    FlushConnsOnStart: false
 # DHCP servers the LAN profile ignores: the Freebox must never address eno1.
 workstation_split_dns_dhcp_reject_servers: ["192.168.1.254"]
 # Global resolvers (Cloudflare since Quad9 stopped serving France on 2026-11-24) must never

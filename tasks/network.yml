@@ -50,3 +50,9 @@
   ansible.builtin.import_tasks: network_traffic_mirror.yml
   when: workstation_traffic_mirror_enabled | bool
   tags: [network, mirror]
+
+# W04: opt-in, a daemon in the outbound path (log-only: allow, no prompt).
+- name: workstation | Load optional OpenSnitch process attribution
+  ansible.builtin.import_tasks: network_opensnitch.yml
+  when: workstation_opensnitch_enabled | bool
+  tags: [network, opensnitch]
