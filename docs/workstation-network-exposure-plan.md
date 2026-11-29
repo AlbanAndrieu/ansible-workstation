@@ -177,16 +177,27 @@ le port miroir matériel (4).
 Recommandation : appliquer le miroir, puis 1 (OpenSnitch) ; 3 en parallèle côté nabla-compose ;
 4 seulement si l'on veut couvrir les autres appareils du LAN.
 
+**Appliqué le 29/11** : miroir actif (`nabla-traffic-mirror` activé ; 42 s d'essai : Suricata a
+décodé TLS, QUIC et flows de `172.17.0.57`). Bruit connu : alertes de sévérité 3
+« STREAM 3way handshake wrong seq » dues au réordonnancement des copies.
+
+**OpenSnitch codé le 29/11** (`tasks/network_opensnitch.yml`, opt-in) : paquets Ubuntu
+`opensnitch` + `opensnitch-ebpf-modules` 1.6.9, `DefaultAction: allow`, aucune interface
+graphique (elle demanderait à chaque connexion inconnue), journal `syslog` rfc5424 relayé par
+rsyslog vers Alloy. Application `NOT_RUN` :
+`ansible-playbook playbooks/workstation.yml --tags opensnitch -e workstation_opensnitch_enabled=true -K`.
+Retour arrière : `sudo systemctl disable --now opensnitch`.
+
 ### Ce qui manque pour un diagnostic lisible (constat du 29/11)
 
 | Manque | Constat | Correction proposée (dépôt) |
 | --- | --- | --- |
-| Rotation de `eve.json` | 75 Go sur `/mnt/cpool/suricata/log`, plus `stats.log` 7 Go ; aucune rotation | `logrotate` ou `outputs.eve-log.rotate-interval` + rétention 7 j (nabla-compose) |
-| Tableau Suricata | Alloy envoie déjà `eve.json` dans Loki (`job="suricata"`), aucun dashboard Grafana | Dashboard Loki : alertes par signature/sévérité, DNS/TLS SNI par hôte, filtre `pkt_src="vxlan encapsulation"` = workstation (nabla-compose) |
-| Historique ntopng | RRD en tmpfs (perdu au redémarrage), alertes de flux coupées (bruit `br0`) | Métriques hôte/application vers Prometheus ou InfluxDB, alertes réactivées pour `172.17.0.57` seulement (nabla-compose) |
-| Processus derrière un flux | Ni Suricata ni ntopng ne savent quel programme parle | OpenSnitch (proposition 1), journal vers Wazuh (ansible-workstation) |
+| Rotation de `eve.json` | 75 Go sur `/mnt/cpool/suricata/log`, plus `stats.log` 7 Go ; aucune rotation | **Codé** nabla-compose#471 : logrotate horaire (jour ou 1 Go, 7 gardés) |
+| Tableau Suricata | Alloy envoie déjà `eve.json` dans Loki (`job="suricata"`), aucun dashboard Grafana | **Codé** nabla-compose#471 : dashboard « Suricata IDS », variable hôte `172.17.0.57` |
+| Historique ntopng | RRD en tmpfs (perdu au redémarrage), alertes de flux coupées (bruit `br0`) | **Codé** nabla-compose#471 : App `ntopng-exporter` → Prometheus/Mimir (utilisateur ntopng non privilégié) |
+| Processus derrière un flux | Ni Suricata ni ntopng ne savent quel programme parle | **Codé** ici : OpenSnitch en journal seul (`--tags opensnitch`), événements syslog → Loki `{app="opensnitchd"}` |
 | Noms DNS publics | DoT direct vers Cloudflare : le contenu DNS est chiffré dans la copie | Suricata garde le SNI TLS ; journal DNS complet seulement avec la proposition 6 |
-| Alertes actionnables | Rien ne prévient d'un nouveau flux sortant anormal | Règle Grafana/Loki sur les alertes Suricata de la workstation vers Slack (nabla-compose) |
+| Alertes actionnables | Rien ne prévient d'un nouveau flux sortant anormal | **Codé** nabla-compose#471 : ruler Loki → Alertmanager → Slack |
 
 ## Documentation technique de référence
 

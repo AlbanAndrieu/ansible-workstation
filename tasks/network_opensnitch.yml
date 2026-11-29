@@ -1,0 +1,41 @@
+---
+# W04: OpenSnitch attributes every new outbound connection to its process (path, PID, UID),
+# which Suricata and ntopng cannot do. Log-only: DefaultAction allow and no GUI, so nothing is
+# ever blocked or prompted. Events go to local syslog (rfc5424), which /etc/rsyslog.conf already
+# forwards to Alloy on TrueNAS (playbooks/harden-network.yml): Loki {app="opensnitchd"}.
+# Rollback: sudo systemctl disable --now opensnitch (its nftables rules are removed on stop).
+- name: workstation | Install OpenSnitch daemon and its eBPF process monitor
+  ansible.builtin.apt:
+    name:
+      - opensnitch
+      - opensnitch-ebpf-modules
+    state: present
+  become: true
+  tags: [network, opensnitch]
+
+- name: workstation | Install OpenSnitch GUI
+  ansible.builtin.apt:
+    name: python3-opensnitch-ui
+    state: present
+  become: true
+  when: workstation_opensnitch_ui | bool
+  tags: [network, opensnitch]
+
+- name: workstation | Configure OpenSnitch in log-only mode
+  ansible.builtin.copy:
+    dest: /etc/opensnitchd/default-config.json
+    owner: root
+    group: root
+    mode: "0644"
+    content: "{{ workstation_opensnitch_config | to_nice_json(indent=4) }}\n"
+  become: true
+  register: workstation_opensnitch_conf
+  tags: [network, opensnitch]
+
+- name: workstation | Enable OpenSnitch
+  ansible.builtin.systemd_service:
+    name: opensnitch.service
+    enabled: true
+    state: "{{ 'restarted' if workstation_opensnitch_conf is changed else 'started' }}"
+  become: true
+  tags: [network, opensnitch]
