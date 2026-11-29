@@ -1,0 +1,24 @@
+#cloud-config
+# Ubuntu {{ install_media_release }} autoinstall, read from the CIDATA partition of the install key
+# (playbooks/install-media.yml). No secret on the key: identity and storage stay interactive, so
+# the installer never chooses a disk or a password by itself (/home, /workspace and /data live on
+# other disks and must not be selected).
+autoinstall:
+  version: 1
+  interactive-sections:
+    - identity
+    - storage
+  source:
+    id: ubuntu-desktop
+  locale: en_US.UTF-8
+  keyboard:
+    layout: fr
+  timezone: Europe/Paris
+  packages:
+    - git
+  late-commands:
+    # Public repository: the restore playbooks, /etc and package captures come with it.
+    # Without network the install still succeeds; docs/reinstall-workstation.md says what to do.
+    - >-
+      curtin in-target -- git clone --depth 1 {{ install_media_repo }} /opt/ansible-workstation
+      || true

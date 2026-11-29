@@ -1,0 +1,154 @@
+---
+# Bootable Ubuntu install key for this workstation: the official, signature-checked ISO written
+# as is (Secure Boot intact), plus a CIDATA partition holding an autoinstall that clones this
+# repository; docs/reinstall-workstation.md restores /etc, packages, dotfiles and Restic data.
+# Check-only by default: verifies the ISO, renders the autoinstall and checks the device.
+# Writing erases the whole device and needs install_media_apply AND install_media_apply_approved.
+#   ansible-playbook playbooks/install-media.yml -e install_media_device=/dev/disk/by-id/usb-...
+- name: Check or explicitly write the workstation install key
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  vars:
+    ansible_python_interpreter: "{{ ansible_playbook_python }}"
+    install_media_apply: false
+    install_media_apply_approved: false
+    install_media_release: 26.04.1
+    install_media_iso_dir: /data/iso
+    install_media_iso: "ubuntu-{{ install_media_release }}-desktop-amd64.iso"
+    install_media_repo: https://github.com/AlbanAndrieu/ansible-workstation.git
+    install_media_render_dir: "{{ lookup('ansible.builtin.env', 'HOME') }}/w/ansible-workstation-ops/install-media"
+    # By-id path only: /dev/sdX letters change between boots and could name a system disk.
+    install_media_device: ""
+    install_media_max_bytes: 137438953472 # 128 GiB: anything bigger is not an install key
+    install_media_write: "{{ install_media_apply | bool and install_media_apply_approved | bool }}"
+
+  tasks:
+    - name: Refuse a write without a second explicit approval
+      ansible.builtin.assert:
+        that:
+          - install_media_apply_approved | bool
+          - install_media_device | length > 0
+        fail_msg: "Apply denied: requires install_media_apply=true, install_media_apply_approved=true and install_media_device."
+        quiet: true
+      when: install_media_apply | bool
+
+    - name: Verify the Ubuntu signature of SHA256SUMS
+      ansible.builtin.command:
+        cmd: gpgv --keyring /usr/share/keyrings/ubuntu-archive-keyring.gpg SHA256SUMS.gpg SHA256SUMS
+        chdir: "{{ install_media_iso_dir }}"
+      changed_when: false
+
+    - name: Verify the ISO checksum
+      ansible.builtin.shell:
+        cmd: set -o pipefail && grep -x '[0-9a-f]\{64\} \*{{ install_media_iso }}' SHA256SUMS | sha256sum -c -
+        chdir: "{{ install_media_iso_dir }}"
+        executable: /bin/bash
+      changed_when: false
+
+    - name: Create the render directory
+      ansible.builtin.file:
+        path: "{{ install_media_render_dir }}"
+        state: directory
+        mode: "0700"
+
+    - name: Render the autoinstall and its empty NoCloud meta-data
+      ansible.builtin.template:
+        src: "{{ item.src }}"
+        dest: "{{ install_media_render_dir }}/{{ item.dest }}"
+        mode: "0600"
+      loop:
+        - { src: ../templates/autoinstall-user-data.yaml.j2, dest: user-data }
+        - { src: ../templates/autoinstall-meta-data.j2, dest: meta-data }
+
+    - name: Check the rendered autoinstall
+      ansible.builtin.assert:
+        that:
+          - (lookup('ansible.builtin.file', install_media_render_dir + '/user-data') | from_yaml).autoinstall.version == 1
+        quiet: true
+
+    - name: Check the target device
+      when: install_media_device | length > 0
+      block:
+        - name: Require a USB by-id path
+          ansible.builtin.assert:
+            that:
+              - install_media_device is match('^/dev/disk/by-id/usb-[^/]+$')
+              - install_media_device is not search('-part[0-9]+$')
+            fail_msg: "install_media_device must be a whole USB disk under /dev/disk/by-id/usb-*"
+            quiet: true
+
+        - name: Resolve the device
+          ansible.builtin.command: readlink -e -- {{ install_media_device | quote }}
+          register: install_media_dev
+          changed_when: false
+
+        - name: Read the device removable flag and size
+          ansible.builtin.command: lsblk -dnbo RM,SIZE,TYPE {{ install_media_dev.stdout | quote }}
+          register: install_media_lsblk
+          changed_when: false
+
+        - name: Require a removable disk of at most 128 GiB
+          ansible.builtin.assert:
+            that:
+              - install_media_lsblk.stdout.split()[0] == '1'
+              - install_media_lsblk.stdout.split()[1] | int <= install_media_max_bytes
+              - install_media_lsblk.stdout.split()[2] == 'disk'
+            fail_msg: "{{ install_media_dev.stdout }} is not a removable disk of at most 128 GiB"
+            quiet: true
+
+        - name: Show the plan
+          ansible.builtin.debug:
+            msg: >-
+              {{ 'WRITE' if install_media_write else 'CHECK ONLY' }}: {{ install_media_iso }} then a 64 MiB
+              CIDATA partition (from {{ install_media_render_dir }}) onto {{ install_media_dev.stdout }}
+              ({{ (install_media_lsblk.stdout.split()[1] | int / 1e9) | round(1) }} GB); everything on it is erased.
+
+    - name: Write the install key
+      when: install_media_write
+      become: true
+      block:
+        - name: Unmount every partition of the device
+          ansible.builtin.shell:
+            cmd: |
+              set -euo pipefail
+              lsblk -lnpo NAME,MOUNTPOINTS {{ install_media_dev.stdout | quote }} |
+                awk 'NF > 1 {print $1}' | sort -u | xargs -r -n1 umount --
+            executable: /bin/bash
+          changed_when: true
+
+        - name: Write the ISO
+          ansible.builtin.command:
+            cmd: >-
+              dd if={{ (install_media_iso_dir + '/' + install_media_iso) | quote }}
+              of={{ install_media_dev.stdout | quote }} bs=4M oflag=direct conv=fsync status=none
+          changed_when: true
+
+        # The ISO GPT ends at the image size; move its backup header to the end of the key,
+        # then add partition 4 (the ISO uses 1 to 3).
+        - name: Add the CIDATA partition
+          ansible.builtin.shell:
+            cmd: |
+              set -euo pipefail
+              dev={{ install_media_dev.stdout | quote }}
+              sgdisk -e "${dev}"
+              sgdisk -n 4:0:+64M -t 4:0700 -c 4:CIDATA "${dev}"
+              partprobe "${dev}"
+              udevadm settle
+              mkfs.vfat -n CIDATA "$(lsblk -lnpo NAME "${dev}" | sed -n 5p)"
+            executable: /bin/bash
+          changed_when: true
+
+        - name: Copy the autoinstall to CIDATA
+          ansible.builtin.shell:
+            cmd: |
+              set -euo pipefail
+              part="$(lsblk -lnpo NAME {{ install_media_dev.stdout | quote }} | sed -n 5p)"
+              mnt="$(mktemp -d)"
+              mount "${part}" "${mnt}"
+              trap 'umount "${mnt}"; rmdir "${mnt}"' EXIT
+              cp {{ (install_media_render_dir + '/user-data') | quote }} {{ (install_media_render_dir + '/meta-data') | quote }} "${mnt}/"
+              sync
+            executable: /bin/bash
+          changed_when: true
