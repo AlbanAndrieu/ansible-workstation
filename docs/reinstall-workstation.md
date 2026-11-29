@@ -25,8 +25,10 @@ Deux cas :
 
 ⚠️ **`/home` ne se déverrouille qu'avec `/etc/cryptsetup-keys.d/nvme_crypt.key`**, un fichier
 stocké sur `sda`, donc effacé à la réinstallation. Chaque volume LUKS du NVMe n'a **qu'un seul
-slot**, celui de ce fichier. Sa seule autre copie est dans Restic (vérifiée identique le
-29/11/2026). Avant toute réinstallation, ajoute une phrase de passe de secours (à faire par toi) :
+slot**, celui de ce fichier. Il en existe deux copies : dans Restic (vérifiée identique le
+29/11/2026) et dans Vaultwarden (note `luks workstation nvme home`, champ `NVME_CRYPT_KEY_BASE64`,
+qui déverrouille bien les deux volumes, testé le 29/11/2026). Avant toute réinstallation, ajoute
+une phrase de passe de secours (à faire par toi) :
 
 ```bash
 sudo cryptsetup luksAddKey --key-file /etc/cryptsetup-keys.d/nvme_crypt.key /dev/nvme0n1p2
@@ -122,6 +124,20 @@ sudo systemctl daemon-reload && sudo cryptdisks_start nvme2_crypt && sudo cryptd
 sudo vgchange -ay && sudo mount -a && findmnt /home /workspace /data
 shred -u ~/restore/etc/cryptsetup-keys.d/nvme_crypt.key && rm -rf ~/restore
 ```
+
+Si Restic est indisponible, le fichier de clé se reprend dans Vaultwarden. Le décodage passe par
+un tube et n'écrit le fichier en clair nulle part ailleurs que dans sa destination :
+
+```bash
+bw list items --search 'luks workstation nvme home' \
+  | jq -j '[.[] | select(.name == "luks workstation nvme home")][0].fields[]
+           | select(.name == "NVME_CRYPT_KEY_BASE64") | .value' \
+  | base64 -d | sudo install -D -m 0400 /dev/stdin /etc/cryptsetup-keys.d/nvme_crypt.key
+```
+
+Les lignes `crypttab` sont alors à recopier à la main, à partir du tableau ci-dessus :
+`nvme2_crypt UUID=<blkid /dev/nvme0n1p2> /etc/cryptsetup-keys.d/nvme_crypt.key luks,discard,nofail`,
+et de même pour `nvme5_crypt` sur `/dev/nvme0n1p5`.
 
 Puis redémarrer : `/home` est de nouveau monté, avec ses dotfiles et ses fichiers.
 
