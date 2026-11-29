@@ -196,6 +196,14 @@ workstation_split_dns_enabled: false
 workstation_split_dns_interface: eno1
 workstation_split_dns_resolver: 172.17.0.24
 workstation_split_dns_domain: int.albandrieu.com
+
+# W04 opt-in: copy eno1 traffic (TrueNAS excluded) to TrueNAS in VXLAN, where Suricata and
+# ntopng decode it on br0. The copies are capped on the VXLAN device, never the real traffic.
+workstation_traffic_mirror_enabled: false
+workstation_traffic_mirror_interface: eno1
+workstation_traffic_mirror_collector: 172.17.0.24
+workstation_traffic_mirror_vni: 4242
+workstation_traffic_mirror_rate: 200mbit
 # DHCP servers the LAN profile ignores: the Freebox must never address eno1.
 workstation_split_dns_dhcp_reject_servers: ["192.168.1.254"]
 # Global resolvers (Cloudflare since Quad9 stopped serving France on 2026-11-24) must never

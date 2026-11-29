@@ -80,7 +80,7 @@ du 28/11 listera encore la suppression de `/opt/ansible`, puis la base roulée r
 4. **OpenSCAP non traités** : PAM (mots de passe, `faillock`, `nullok`) appartient à
    nabla-yubikey ; `/home` en `nodev,nosuid` et `/etc/cron.allow` restent à décider ;
    `/tmp noexec`, `TMOUT`, umask 027 casseraient le développement.
-5. **DefectDojo** : export `TESTED`, import `NOT_RUN`. `files/export-defectdojo-findings.py`
+5. **DefectDojo** : export `TESTED`, import `NOT_RUN`. **29/11** : produit `workstation-host` (id 2) et engagement `Workstation host scans` (id 2) créés, utilisateur d'import `nabla-import` autorisé sur ce seul produit ; producteur `workstation-host` codé dans nabla-compose (validateur strict, `--check` OK sur le vrai export de 130 constats). L'import attend sa fusion et son déploiement sur TrueNAS. `files/export-defectdojo-findings.py`
    (installé dans `/opt/script/`) convertit le dernier Lynis (avertissement → Medium,
    suggestion → Low) et le dernier OpenSCAP (règles en échec, sévérité SSG) en un fichier
    « Generic Findings Import » : enveloppe fixe `Nabla workstation host scans` /

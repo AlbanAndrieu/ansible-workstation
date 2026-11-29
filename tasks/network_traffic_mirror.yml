@@ -1,0 +1,60 @@
+---
+# W04: mirror the workstation's non-TrueNAS traffic to Suricata and ntopng (VXLAN to br0).
+# Rollback: sudo systemctl disable --now nabla-traffic-mirror (ExecStop removes the filters).
+- name: workstation | Validate traffic mirror settings
+  ansible.builtin.assert:
+    that:
+      - workstation_traffic_mirror_interface is match('^[a-zA-Z0-9_.-]{1,15}$')
+      - workstation_traffic_mirror_collector is match('^([0-9]{1,3}\\.){3}[0-9]{1,3}$')
+      - workstation_traffic_mirror_vni | int >= 1
+      - workstation_traffic_mirror_vni | int <= 16777215
+      - workstation_traffic_mirror_rate is match('^[0-9]+(kbit|mbit|gbit)$')
+  tags: [network, mirror]
+
+- name: workstation | Install traffic mirror script
+  ansible.builtin.copy:
+    src: "{{ role_path | default(playbook_dir ~ '/..') }}/files/nabla-traffic-mirror.sh"
+    dest: /usr/local/sbin/nabla-traffic-mirror
+    owner: root
+    group: root
+    mode: "0755"
+  become: true
+  register: workstation_traffic_mirror_script
+  tags: [network, mirror]
+
+- name: workstation | Install traffic mirror unit
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/nabla-traffic-mirror.service
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      [Unit]
+      Description=Mirror workstation traffic to TrueNAS Suricata and ntopng (VXLAN)
+      Wants=network-online.target
+      After=network-online.target
+
+      [Service]
+      Type=oneshot
+      RemainAfterExit=yes
+      Environment=NABLA_MIRROR_IFACE={{ workstation_traffic_mirror_interface }}
+      Environment=NABLA_MIRROR_COLLECTOR={{ workstation_traffic_mirror_collector }}
+      Environment=NABLA_MIRROR_VNI={{ workstation_traffic_mirror_vni }}
+      Environment=NABLA_MIRROR_RATE={{ workstation_traffic_mirror_rate }}
+      ExecStart=/usr/local/sbin/nabla-traffic-mirror up
+      ExecStop=/usr/local/sbin/nabla-traffic-mirror down
+
+      [Install]
+      WantedBy=multi-user.target
+  become: true
+  register: workstation_traffic_mirror_unit
+  tags: [network, mirror]
+
+- name: workstation | Enable traffic mirror
+  ansible.builtin.systemd:
+    name: nabla-traffic-mirror.service
+    enabled: true
+    daemon_reload: true
+    state: "{{ 'restarted' if (workstation_traffic_mirror_script is changed or workstation_traffic_mirror_unit is changed) else 'started' }}"
+  become: true
+  tags: [network, mirror]
