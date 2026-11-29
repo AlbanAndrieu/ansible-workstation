@@ -1,0 +1,60 @@
+---
+# Wazuh agent (EDR side): processes, listening ports, packages and vulnerabilities, file integrity,
+# rootcheck and the system journal, sent to the Wazuh manager on TrueNAS (nabla-compose apps/wazuh,
+# TCP 1514 events, TCP 1515 enrollment). An agent newer than its manager is refused: keep the
+# version pinned to the manager's.
+# Rollback: sudo systemctl disable --now wazuh-agent && sudo apt-get remove wazuh-agent
+- name: workstation | Validate Wazuh agent settings
+  ansible.builtin.assert:
+    that:
+      - workstation_wazuh_manager is match('^([0-9]{1,3}\\.){3}[0-9]{1,3}$')
+      - workstation_wazuh_agent_version is match('^[0-9]+\\.[0-9]+\\.[0-9]+-[0-9]+$')
+  tags: [security, wazuh]
+
+- name: workstation | Add the Wazuh 4.x APT repository
+  ansible.builtin.deb822_repository:
+    name: wazuh
+    types: deb
+    uris: https://packages.wazuh.com/4.x/apt/
+    suites: stable
+    components: main
+    signed_by: https://packages.wazuh.com/key/GPG-KEY-WAZUH
+  become: true
+  tags: [security, wazuh]
+
+- name: workstation | Install the Wazuh agent pinned to the manager version
+  ansible.builtin.apt:
+    name: "wazuh-agent={{ workstation_wazuh_agent_version }}"
+    update_cache: true
+    allow_downgrade: false
+  environment:
+    # Read by the package scripts on first install only; the next task keeps it enforced.
+    WAZUH_MANAGER: "{{ workstation_wazuh_manager }}"
+  become: true
+  tags: [security, wazuh]
+
+# A later apt upgrade could pull an agent newer than the manager.
+- name: workstation | Hold the Wazuh agent version
+  ansible.builtin.dpkg_selections:
+    name: wazuh-agent
+    selection: hold
+  become: true
+  tags: [security, wazuh]
+
+- name: workstation | Point the Wazuh agent at the TrueNAS manager
+  ansible.builtin.replace:
+    path: /var/ossec/etc/ossec.conf
+    regexp: "<address>[^<]*</address>"
+    replace: "<address>{{ workstation_wazuh_manager }}</address>"
+  become: true
+  register: workstation_wazuh_conf
+  tags: [security, wazuh]
+
+- name: workstation | Enable the Wazuh agent
+  ansible.builtin.systemd_service:
+    name: wazuh-agent.service
+    enabled: true
+    daemon_reload: true
+    state: "{{ 'restarted' if workstation_wazuh_conf is changed else 'started' }}"
+  become: true
+  tags: [security, wazuh]
