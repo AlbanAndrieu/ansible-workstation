@@ -201,3 +201,26 @@ Règle : toute route LiteLLM vers l'ollama de la workstation utilise `bonsai-2:9
 - OpenClaw n'utilise aucun modèle de chat local : `gpt-4.1` et l'embedding seulement.
 - Non vérifié : les flows Langflow (choix du modèle stocké dans sa base) ; les appels directs à
   ollama, hors LiteLLM, peuvent toujours demander un autre modèle tant qu'il est installé.
+
+
+## Budget de déport TrueNAS — 30/11/2026 (CODED, runtime NOT_RUN)
+
+Le défaut Ollama versionné passe de 12 h à **15 min** après la dernière
+requête, afin de libérer VRAM/RAM pour le bureau et d'éventuels créneaux
+Immich ML. Pas de changement de modèle, contexte, parallélisme, réserve GPU,
+modèle d'embedding ou endpoint. Ce n'est pas une limite dure de VRAM :
+un client peut surcharger le délai par `keep_alive`
+([FAQ Ollama](https://docs.ollama.com/faq)).
+
+Le [runbook budget de déport](https://github.com/AlbanAndrieu/nabla-compose/blob/master/docs/runbooks/workstation-offload-budget.md)
+définit les seuils initiaux (8 Gio cumulés de nouveaux déports, au moins
+16 Gio ou 25 % de RAM libre disponible réservés, contrôle PSI/CPU).
+Ne pas ajouter d'instance GPU concurrente tant que la VRAM réelle
+n'est pas vérifiée ; le contrôle CPU/RAM ne suffit pas.
+
+Réception après revue du changement : appliquer uniquement la configuration
+Ollama via le playbook versionné (pas de relance globale du poste),
+vérifier une réponse froide puis chaude, `ollama ps` et `nvidia-smi`
+après 15 min sans appel, vérifier les clients LiteLLM et le repli TrueNAS.
+Annuler le changement de délai si les rechargements dégradent la
+réactivité. Aucune application ou relance faite dans la session distante.
