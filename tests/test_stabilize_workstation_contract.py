@@ -78,6 +78,10 @@ class StabilizeWorkstationContracts(unittest.TestCase):
     def test_ollama_tuning_survives_upgrades_and_holds_no_secret(self):
         dropin = ROOT / "files/etc/systemd/system/ollama.service.d/workstation.conf"
         self.assertIn('"OLLAMA_MODELS=/data/models/ollama"', dropin.read_text())
+        self.assertIn('"OLLAMA_KEEP_ALIVE=15m"', dropin.read_text())
+        self.assertIn('"OLLAMA_NUM_PARALLEL=1"', dropin.read_text())
+        self.assertIn('"OLLAMA_MAX_LOADED_MODELS=2"', dropin.read_text())
+        self.assertIn('"OLLAMA_GPU_OVERHEAD=536870912"', dropin.read_text())
         self.assertNotIn("OLLAMA_API_KEY=", dropin.read_text())
         # install.sh rewrites the unit: tuning put there is lost at the next upgrade.
         unit = ROOT / "files/etc/systemd/system/ollama.service"
