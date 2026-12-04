@@ -48,8 +48,9 @@
       takes over PAM/NSS.
   tags: [security, authd]
 
+# tar + creates, not community.general.archive: the latter rewrites the snapshot once PAM changed.
 - name: workstation | Back up PAM and NSS before authd
-  ansible.builtin.command:
+  ansible.builtin.command: # noqa: command-instead-of-module
     cmd: tar -C /etc -czf {{ workstation_authd_backup | quote }} pam.d nsswitch.conf
     creates: "{{ workstation_authd_backup }}"
   become: true
