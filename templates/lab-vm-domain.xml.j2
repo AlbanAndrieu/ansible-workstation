@@ -1,0 +1,42 @@
+<!-- H04 lab guest ({{ item.role }}). Serial console only: no shared folder, host device,
+     USB, graphics, clipboard, guest agent or vsock path to the host. -->
+<domain type='kvm'>
+  <name>{{ item.name }}</name>
+  <memory unit='MiB'>{{ item.memory_mib }}</memory>
+  <vcpu>{{ item.vcpus }}</vcpu>
+  <os>
+    <type arch='x86_64' machine='q35'>hvm</type>
+    <boot dev='hd'/>
+  </os>
+  <features>
+    <acpi/>
+    <apic/>
+  </features>
+  <cpu mode='host-model'/>
+  <on_poweroff>destroy</on_poweroff>
+  <on_reboot>restart</on_reboot>
+  <on_crash>destroy</on_crash>
+  <devices>
+    <disk type='file' device='disk'>
+      <driver name='qemu' type='qcow2'/>
+      <source file='{{ workstation_lab_vm_dir }}/run/{{ item.name }}.qcow2'/>
+      <target dev='vda' bus='virtio'/>
+    </disk>
+    <interface type='network'>
+      <source network='{{ workstation_lab_vm_network }}'/>
+      <mac address='{{ item.mac }}'/>
+      <target dev='{{ item.tap }}'/>
+      <model type='virtio'/>
+      <!-- Anti-spoofing pinned to the static address; drops IPv6 and other non-IPv4 frames. -->
+      <filterref filter='clean-traffic'>
+        <parameter name='IP' value='{{ item.ip }}'/>
+      </filterref>
+    </interface>
+    <controller type='usb' model='none'/>
+    <serial type='pty'>
+      <target port='0'/>
+    </serial>
+    <console type='pty'/>
+    <memballoon model='virtio'/>
+  </devices>
+</domain>

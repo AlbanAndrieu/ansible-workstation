@@ -372,3 +372,9 @@
   ansible.builtin.import_tasks: security_authd.yml
   when: workstation_authd_enabled | bool
   tags: [security, authd]
+
+# Opt-in H04 lab: libvirt, nftables and the nabla-lab script; never starts a VM itself.
+- name: workstation | Load optional isolated lab VMs
+  ansible.builtin.import_tasks: lab_vm.yml
+  when: workstation_lab_vm_enabled | bool
+  tags: [security, lab_vm]
