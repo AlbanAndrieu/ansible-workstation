@@ -212,6 +212,20 @@ workstation_wazuh_agent_enabled: false
 workstation_wazuh_manager: 172.17.0.24
 workstation_wazuh_agent_version: 4.14.7-1
 
+# Opt-in: Canonical authd with the Microsoft Entra ID broker (snap authd-msentraid): Entra login
+# at GDM/SSH. Public client with device flow: no client secret, only identifiers (not secrets).
+# Fill tenant and client IDs from the Entra app registration in host_vars, never here.
+workstation_authd_enabled: false
+workstation_authd_tenant_id: ""
+workstation_authd_client_id: ""
+# Entra UPNs allowed to log in; OWNER (first login) is never implied.
+workstation_authd_allowed_users: []
+# Existing local sudo account kept as the way back in when Entra or the broker fails.
+workstation_authd_rescue_user: albandrieu
+workstation_authd_snap_channel: stable
+# Pre-authd PAM/NSS snapshot, written once and never overwritten.
+workstation_authd_backup: /var/backups/authd-pam-nss.tar.gz
+
 workstation_opensnitch_enabled: false
 # The GUI prompts for every unknown connection while it runs: off unless explicitly wanted.
 workstation_opensnitch_ui: false

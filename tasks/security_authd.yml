@@ -1,0 +1,134 @@
+---
+# Canonical authd + Microsoft Entra ID broker: Entra accounts log in at GDM, the TTY and SSH.
+# authd comes from the Ubuntu 26.04 archive and registers itself in PAM (pam-auth-update) and
+# NSS (nsswitch.conf); the broker is the authd-msentraid snap.
+# Entra app registration: public client flows allowed, redirect none, Graph openid/profile/email
+# and offline_access delegated only. Tenant Entra Free is enough (no Intune).
+# Rollback, from the rescue account on a TTY (Ctrl+Alt+F3) if a graphical login fails:
+#   sudo snap remove authd-msentraid && sudo apt-get purge authd
+#   sudo tar -C /etc -xzf /var/backups/authd-pam-nss.tar.gz && sudo pam-auth-update --package
+- name: workstation | Validate authd Entra ID settings
+  ansible.builtin.assert:
+    that:
+      - workstation_authd_tenant_id is match(uuid_re)
+      - workstation_authd_client_id is match(uuid_re)
+      - workstation_authd_allowed_users | length > 0
+      - workstation_authd_allowed_users | reject('match', '^[^@,\\s]+@[^@,\\s]+$') | list | length == 0
+      - workstation_authd_rescue_user | length > 0
+    fail_msg: Set the Entra tenant/client IDs and allowed UPNs in host_vars before enabling authd.
+  vars:
+    uuid_re: "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+  tags: [security, authd]
+
+# The rescue account must be a local (files) user with a usable password and sudo, before PAM
+# changes: it is the only way back in if Entra, the network or the broker is down.
+- name: workstation | Read the rescue account password status
+  ansible.builtin.command: passwd --status {{ workstation_authd_rescue_user | quote }}
+  register: workstation_authd_rescue_status
+  changed_when: false
+  check_mode: false
+  become: true
+  tags: [security, authd]
+
+- name: workstation | Read local sudo group members
+  ansible.builtin.command: getent --service=files group sudo
+  register: workstation_authd_sudo_group
+  changed_when: false
+  check_mode: false
+  tags: [security, authd]
+
+- name: workstation | Require a usable local rescue account
+  ansible.builtin.assert:
+    that:
+      # passwd --status: "<user> P ..." means a usable password (L locked, NP none).
+      - workstation_authd_rescue_status.stdout.split()[1] == 'P'
+      - workstation_authd_rescue_user in workstation_authd_sudo_group.stdout.split(':')[-1].split(',')
+    fail_msg: >-
+      {{ workstation_authd_rescue_user }} needs a local password and the sudo group before authd
+      takes over PAM/NSS.
+  tags: [security, authd]
+
+- name: workstation | Back up PAM and NSS before authd
+  ansible.builtin.command:
+    cmd: tar -C /etc -czf {{ workstation_authd_backup | quote }} pam.d nsswitch.conf
+    creates: "{{ workstation_authd_backup }}"
+  become: true
+  tags: [security, authd]
+
+- name: workstation | Install authd
+  ansible.builtin.apt:
+    name: authd
+    state: present
+  become: true
+  tags: [security, authd]
+
+- name: workstation | Install the Entra ID broker snap
+  community.general.snap:
+    name: authd-msentraid
+    channel: "{{ workstation_authd_snap_channel }}"
+  become: true
+  tags: [security, authd]
+
+- name: workstation | Create the authd brokers directory
+  ansible.builtin.file:
+    path: /etc/authd/brokers.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  become: true
+  tags: [security, authd]
+
+- name: workstation | Declare the Entra ID broker to authd
+  ansible.builtin.copy:
+    src: /snap/authd-msentraid/current/conf/authd/msentraid.conf
+    dest: /etc/authd/brokers.d/msentraid.conf
+    remote_src: true
+    owner: root
+    group: root
+    mode: "0644"
+  become: true
+  register: workstation_authd_declaration
+  # --check on a fresh host: the snap and its declaration do not exist yet.
+  ignore_errors: "{{ ansible_check_mode }}"
+  tags: [security, authd]
+
+# Only the keys this repository owns; the rest of the snap's broker.conf keeps its defaults.
+- name: workstation | Configure the Entra ID broker
+  community.general.ini_file:
+    path: /var/snap/authd-msentraid/current/broker.conf
+    section: "{{ item.section }}"
+    option: "{{ item.option }}"
+    value: "{{ item.value }}"
+    mode: "0600"
+  loop:
+    - section: oidc
+      option: issuer
+      value: "https://login.microsoftonline.com/{{ workstation_authd_tenant_id }}/v2.0"
+    - section: oidc
+      option: client_id
+      value: "{{ workstation_authd_client_id }}"
+    - section: users
+      option: allowed_users
+      value: "{{ workstation_authd_allowed_users | join(',') }}"
+  loop_control:
+    label: "{{ item.section }}.{{ item.option }}"
+  become: true
+  register: workstation_authd_broker_conf
+  tags: [security, authd]
+
+- name: workstation | Restart the Entra ID broker after a configuration change
+  ansible.builtin.command: snap restart authd-msentraid
+  when: workstation_authd_broker_conf is changed
+  changed_when: true
+  become: true
+  tags: [security, authd]
+
+- name: workstation | Enable authd
+  ansible.builtin.systemd_service:
+    name: authd.service
+    enabled: true
+    state: "{{ 'restarted' if workstation_authd_declaration is changed else 'started' }}"
+  become: true
+  ignore_errors: "{{ ansible_check_mode }}"
+  tags: [security, authd]
