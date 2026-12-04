@@ -2,8 +2,8 @@
 # Canonical authd + Microsoft Entra ID broker: Entra accounts log in at GDM, the TTY and SSH.
 # authd comes from the Ubuntu 26.04 archive and registers itself in PAM (pam-auth-update) and
 # NSS (nsswitch.conf); the broker is the authd-msentraid snap.
-# Entra app registration: public client flows allowed, redirect none, Graph openid/profile/email
-# and offline_access delegated only. Tenant Entra Free is enough (no Intune).
+# Entra app registration: public client flows allowed; delegated Graph openid, profile, email,
+# offline_access, User.Read and GroupMember.Read.All (admin consent). Entra Free is enough.
 # Rollback, from the rescue account on a TTY (Ctrl+Alt+F3) if a graphical login fails:
 #   sudo snap remove authd-msentraid && sudo apt-get purge authd
 #   sudo tar -C /etc -xzf /var/backups/authd-pam-nss.tar.gz && sudo pam-auth-update --package

@@ -222,7 +222,8 @@ workstation_authd_client_id: ""
 workstation_authd_allowed_users: []
 # Existing local sudo account kept as the way back in when Entra or the broker fails.
 workstation_authd_rescue_user: albandrieu
-workstation_authd_snap_channel: stable
+# latest/stable is empty: the broker is only published on 0.x/stable (checked 04/12/2026).
+workstation_authd_snap_channel: 0.x/stable
 # Pre-authd PAM/NSS snapshot, written once and never overwritten.
 workstation_authd_backup: /var/backups/authd-pam-nss.tar.gz
 

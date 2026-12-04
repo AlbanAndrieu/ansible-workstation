@@ -1,7 +1,9 @@
 # authd : ouverture de session Microsoft Entra ID
 
-**Statut :** CODED et TESTED (contrats offline) le 04/12/2026. Jamais appliqué :
-`--check` et apply sur la station sont **NOT_RUN**.
+**Statut :** CODED et TESTED le 04/12/2026 : contrats offline, puis `--check --diff`
+sur la station (`ok=12 changed=5 failed=0`, 2 erreurs ignorées attendues, voir plus bas).
+App registration `nabla-authd-workstation` créée (consentement admin accordé). Apply
+**NOT_RUN** : le tenant n'a pas encore de compte membre (voir « Comptes autorisés »).
 
 Tâches : [`tasks/security_authd.yml`](../tasks/security_authd.yml), opt-in
 (`workstation_authd_enabled: false` par défaut), tag `authd`.
@@ -27,8 +29,8 @@ premier compte Entra connecté deviendrait propriétaire.
 ## Prérequis Entra (tenant Free, sans Intune)
 
 App registration dédiée : *Allow public client flows* activé (device code),
-permissions déléguées Graph `openid`, `profile`, `email`, `offline_access`.
-**Aucun secret client** : le broker est un client public. Tenant ID et client ID
+permissions déléguées Graph `openid`, `profile`, `email`, `offline_access`, `User.Read` et `GroupMember.Read.All`
+(ce dernier avec consentement admin). **Aucun secret client** : le broker est un client public. Tenant ID et client ID
 ne sont pas des secrets mais restent hors dépôt, dans `~/w/ansible-workstation-ops/authd-vars.yml` :
 
 ```yaml
@@ -39,7 +41,16 @@ workstation_authd_allowed_users:
   - prenom.nom@domaine.onmicrosoft.com
 ```
 
-## Simulation (à faire par toi, sur la station)
+## Comptes autorisés
+
+Le seul compte du tenant est l'invité MSA `…#EXT#@…onmicrosoft.com` : son UPN contient
+`#`, invalide comme login Linux. Créer un compte **membre** (mot de passe et MFA par le
+propriétaire), par exemple `alban@<tenant>.onmicrosoft.com`, avant l'apply.
+
+Le snap `authd-msentraid` n'est publié que sur `0.x/stable` (`latest/stable` est vide,
+vérifié le 04/12/2026) ; authd `0.6.1ubuntu0.2` vient de l'archive 26.04.
+
+## Simulation
 
 ```bash
 ansible-playbook -i hosts playbooks/workstation.yml --tags authd --check --diff -K \

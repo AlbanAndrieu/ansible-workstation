@@ -33,6 +33,8 @@ class AuthdContractTests(unittest.TestCase):
         self.assertEqual(self.defaults["workstation_authd_tenant_id"], "")
         self.assertEqual(self.defaults["workstation_authd_client_id"], "")
         self.assertEqual(self.defaults["workstation_authd_allowed_users"], [])
+        # latest/stable of authd-msentraid is empty; only 0.x/stable is published.
+        self.assertEqual(self.defaults["workstation_authd_snap_channel"], "0.x/stable")
         self.assertNotIn("client_secret", TASKS.read_text())
 
     def test_rescue_account_and_backup_precede_pam_changes(self):
