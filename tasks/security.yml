@@ -366,3 +366,9 @@
   ansible.builtin.import_tasks: security_wazuh_agent.yml
   when: workstation_wazuh_agent_enabled | bool
   tags: [security, wazuh]
+
+# Opt-in Entra ID login: changes PAM and NSS, so it is never part of the default run.
+- name: workstation | Load optional authd Entra ID login
+  ansible.builtin.import_tasks: security_authd.yml
+  when: workstation_authd_enabled | bool
+  tags: [security, authd]
