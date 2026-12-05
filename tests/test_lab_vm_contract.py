@@ -172,14 +172,46 @@ class LabScriptsTests(unittest.TestCase):
         self.assertIn("CPU", self.preflight(64 * 1024 * 1024, "9999", 0).stderr)
         self.assertIn("disk", self.preflight(64 * 1024 * 1024, "0.00", 10**9).stderr)
 
-    def negative(self, nc_rc: int) -> subprocess.CompletedProcess:
+    def test_stop_undefines_guests_so_the_next_start_can_define_them(self):
+        # 05/12: start after stop failed: the UUID-less XML clashed with the
+        # leftover domain definition.
+        self.preflight(64 * 1024 * 1024, "0.00", 0)  # writes lab.env into self.dir
+        bin_dir = self.dir / "stopbin"
+        bin_dir.mkdir()
+        log = self.dir / "virsh.log"
+        (bin_dir / "virsh").write_text(
+            f'#!/bin/sh\necho "$@" >> {log}\n'
+            '[ "$3" = domstate ] && echo "shut off"\nexit 0\n',
+        )
+        (bin_dir / "qemu-img").write_text("#!/bin/sh\nexit 0\n")
+        for stub in bin_dir.iterdir():
+            stub.chmod(0o755)
+        result = subprocess.run(
+            ["bash", str(LIFECYCLE), "stop"],
+            env={
+                **os.environ,
+                "PATH": f"{bin_dir}:/usr/bin:/bin",
+                "NABLA_LAB_CONF_DIR": str(self.dir),
+            },
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        calls = log.read_text()
+        for guest in ("nabla-lab-instrumentation", "nabla-lab-subject"):
+            self.assertIn(f"undefine {guest}", calls)
+
+    def negative(
+        self,
+        nc_rc: int,
+        lab_dns: str = "echo 192.0.2.2; exit 0",
+    ) -> subprocess.CompletedProcess:
         bin_dir = self.dir / "bin"
         bin_dir.mkdir(exist_ok=True)
         stubs = {
             "timeout": 'shift; exec "$@"',
             # Only the lab resolver answers, with a simulated lab address.
-            "dig": 'for a; do [ "$a" = @192.0.2.2 ] && { echo 192.0.2.2; exit 0; }; '
-            "done; exit 9",
+            "dig": f'for a; do [ "$a" = @192.0.2.2 ] && {{ {lab_dns}; }}; done; exit 9',
             "curl": "exit 7",
             "ping": "exit 1",
             "nc": f"exit {nc_rc}",
@@ -205,6 +237,16 @@ class LabScriptsTests(unittest.TestCase):
         result = self.negative(nc_rc=0)
         self.assertEqual(result.returncode, 1)
         self.assertIn("FAIL tcp 172.17.0.57:11434", result.stdout)
+
+    def test_negative_acceptance_is_inconclusive_when_lab_dns_times_out(self):
+        # Seen on 05/12: dig +short prints its timeout on stdout, which is not
+        # an answer.
+        result = self.negative(
+            nc_rc=1,
+            lab_dns='echo ";; communications error to 192.0.2.2#53: timed out"; exit 9',
+        )
+        self.assertEqual(result.returncode, 3, result.stdout)
+        self.assertIn("INCONCLUSIVE", result.stdout)
 
 
 if __name__ == "__main__":

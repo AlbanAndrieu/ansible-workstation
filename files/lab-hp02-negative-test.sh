@@ -29,7 +29,9 @@ must_fail() {
 }
 
 # Positive control: without a lab resolver every probe below fails for the wrong reason.
-answer=$(timeout "$T" dig +short +tries=1 +time=2 "@$LAB_DNS" example.com A 2>/dev/null | head -1)
+# dig +short prints its own errors (";; communications error ...") on stdout: keep IPv4 only.
+answer=$(timeout "$T" dig +short +tries=1 +time=2 "@$LAB_DNS" example.com A 2>/dev/null |
+  grep -E '^[0-9]{1,3}(\.[0-9]{1,3}){3}$' | head -1)
 if [[ -z $answer ]]; then
   echo "INCONCLUSIVE lab DNS $LAB_DNS silent: start INetSim on the instrumentation guest"
   exit 3

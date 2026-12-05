@@ -81,6 +81,11 @@ start() {
   [[ -z $(ip -o addr show dev "$NABLA_LAB_BRIDGE") ]] || die "the host has an address on $NABLA_LAB_BRIDGE"
   restore
   for d in $NABLA_LAB_DOMAINS; do
+    # The rendered XML has no UUID: a leftover definition would make define fail.
+    if virsh dominfo "$d" >/dev/null 2>&1; then
+      [[ $(virsh domstate "$d") == "shut off" ]] || die "$d is still running: sudo nabla-lab stop"
+      virsh undefine "$d" >/dev/null
+    fi
     virsh define "$CONF_DIR/$d.xml" >/dev/null
     virsh autostart --disable "$d" >/dev/null
     virsh start "$d"
@@ -92,6 +97,7 @@ stop() {
   local d
   for d in $NABLA_LAB_DOMAINS; do
     virsh destroy "$d" 2>/dev/null || true
+    virsh undefine "$d" >/dev/null 2>&1 || true
   done
   restore
 }

@@ -2,7 +2,8 @@
 
 **Statut :** CODED et TESTED (contrats offline, XML validé par `virt-xml-validate`,
 syntaxe nftables vérifiée dans un namespace réseau jetable) le 04/12/2026.
-`--check`, apply, démarrage et recette HP-02 : **NOT_RUN**.
+**ACCEPTED le 05/12/2026** : `--check`, apply, trois runs et recette HP-02 **PASS**
+sur la station (détail en fin de [recette](#recette-négative-hp-02)).
 
 Spécification : nabla-compose `docs/security/deception-lab.md`, sections
 « Laboratoire privé » et « Arbitrage ressources » (H04 HP-02 et HP-10).
@@ -55,23 +56,41 @@ partage, aucune route ; les images de base ne contiennent aucun secret).
 (`0444`, vérifié par SHA-256 à chaque `start`). Chaque run écrit dans un overlay
 `run/<vm>.qcow2` recréé par `stop`/`restore` : rien d'un run ne survit au suivant.
 
-Préparation, **à faire par toi**, hors du réseau du lab (exemple à partir de
-l'image cloud Ubuntu 26.04) :
+Préparation hors du réseau du lab avec
+[`scripts/lab-vm-build-images.sh`](../scripts/lab-vm-build-images.sh)
+(paquet `guestfs-tools`), à partir de l'image cloud Ubuntu 26.04 vérifiée :
 
 ```bash
-sudo install -d -m 0711 /var/lib/libvirt/nabla-lab/base
-cd /var/lib/libvirt/nabla-lab/base
-# Instrumentation : INetSim répond à tout, sans upstream (dns_default_ip 192.0.2.2).
-sudo virt-customize -a nabla-lab-instrumentation.qcow2 --install inetsim,auditd \
-  --run-command "sed -i 's/^#\?service_bind_address.*/service_bind_address 192.0.2.2/; s/^#\?dns_default_ip.*/dns_default_ip 192.0.2.2/' /etc/inetsim/inetsim.conf"
-# Sujet : outils de la recette et script HP-02.
-sudo virt-customize -a nabla-lab-subject.qcow2 --install curl,bind9-dnsutils,netcat-openbsd,iputils-ping \
-  --copy-in /usr/local/share/nabla-lab/hp02-negative-test.sh:/usr/local/bin
-sha256sum nabla-lab-*.qcow2   # à reporter dans base_sha256 (host_vars, hors dépôt)
+W=~/w/ansible-workstation-ops/lab-images; mkdir -p "$W" && cd "$W"
+B=https://cloud-images.ubuntu.com/releases/resolute/release
+curl -fO "$B/SHA256SUMS" -fO "$B/SHA256SUMS.gpg" -fO "$B/ubuntu-26.04-server-cloudimg-amd64.img"
+gpgv --keyring /usr/share/keyrings/ubuntu-cloudimage-keyring.gpg SHA256SUMS.gpg SHA256SUMS
+sha256sum --ignore-missing -c SHA256SUMS
+sudo bash ~/w/ansible-workstation/scripts/lab-vm-build-images.sh "$W"   # écrit base.sha256.txt
 ```
 
-Adresses statiques (netplan, sans `routes`), console série (`console=ttyS0`) et compte
-local à configurer dans les mêmes images. Aucune clé SSH, aucun token, aucun montage.
+Le script, en root (libguestfs lit `/boot/vmlinuz`) :
+
+- **instrumentation** : INetSim (HTTP, HTTPS, SMTP…) et **dnsmasq pour le DNS** : le
+  DNS d'INetSim 1.3.2 reste muet avec le `Net::DNS` actuel (constaté le 05/12). dnsmasq
+  répond `192.0.2.2` à tout nom, sans upstream (`no-resolv`). Le script refuse une
+  configuration INetSim avec des directives en double (cause de l'arrêt d'INetSim au run 1) ;
+- **sujet** : curl, dig, nc et ping sont déjà dans l'image cloud ; un service de premier
+  démarrage attend une vraie réponse IPv4 du DNS du lab puis lance HP-02 une fois,
+  sortie sur `ttyS0` et dans `/var/log/hp02.log` ;
+- adresses statiques (netplan, sans route), cloud-init, SSH et snapd désactivés.
+  **Aucun compte, mot de passe, clé SSH ni token**, aucun montage ;
+- paquets installés depuis un dépôt local de `.deb` téléchargés par les sources APT
+  signées de l'hôte : l'appliance libguestfs n'obtient pas de bail DHCP de passt sur
+  cette station (`virt-customize --no-network`).
+
+Les SHA-256 de `base.sha256.txt` vont dans `base_sha256` (vars hors dépôt), puis :
+`sudo install -m 0444 nabla-lab-*.qcow2 /var/lib/libvirt/nabla-lab/base/`.
+
+Installation de `guestfs-tools` le 05/12 : sa dépendance `libtsk19t64` entrait en
+conflit sur `libtsk.so.19` avec `sleuthkit-java` 4.10 (paquet tiers d'Autopsy, désinstallé
+mais resté) ; installée avec `--force-overwrite` sur ce seul fichier, `sleuthkit-java`
+conservé (le réinstaller restaure sa version).
 
 ## Commandes du propriétaire
 
@@ -79,23 +98,28 @@ Les variables (`workstation_lab_vm_enabled: true`, `base_sha256`) vont dans
 `~/w/ansible-workstation-ops/lab-vm-vars.yml`, hors dépôt.
 
 ```bash
-ansible-playbook -i hosts playbooks/workstation.yml --tags lab_vm --check --diff -K \
-  -e @$HOME/w/ansible-workstation-ops/lab-vm-vars.yml
+.venv/bin/ansible-playbook -i localhost, -c local playbooks/workstation.yml --tags lab_vm \
+  --check --diff -e @$HOME/w/ansible-workstation-ops/lab-vm-vars.yml
 ```
 
 ```bash
-ansible-playbook -i hosts playbooks/workstation.yml --tags lab_vm --diff -K \
-  -e @$HOME/w/ansible-workstation-ops/lab-vm-vars.yml
+.venv/bin/ansible-playbook -i localhost, -c local playbooks/workstation.yml --tags lab_vm \
+  --diff -e @$HOME/w/ansible-workstation-ops/lab-vm-vars.yml
 ```
+
+L'inventaire `hosts` du dépôt ne se parse pas : cibler `localhost,` comme les tâches
+`mise` d'audit. Ajouter `-K` si sudo demande un mot de passe. L'apply coupe aussi
+l'autostart du réseau libvirt `default` (NAT) ; `minikube-net` n'est pas touché.
 
 Un run :
 
 ```bash
 sudo nabla-lab preflight   # RAM, charge CPU, disque ; abandon si saturé
 sudo nabla-lab start       # préflight, garde-fous XML, SHA-256, pare-feu, réseau, overlays, VM
-sudo virsh console nabla-lab-subject
+sudo env LIBGUESTFS_BACKEND=direct virt-cat --format=qcow2 \
+  -a /var/lib/libvirt/nabla-lab/run/nabla-lab-subject.qcow2 /var/log/hp02.log
 sudo nabla-lab status      # état des VM et compteurs du pare-feu
-sudo nabla-lab stop        # arrêt et restauration du snapshot propre
+sudo nabla-lab stop        # arrêt, undefine et restauration du snapshot propre
 sudo nabla-lab kill        # kill switch : destroy + undefine VM et réseau, overlays et pare-feu retirés
 ```
 
@@ -105,11 +129,9 @@ charge 1 min ≤ 0,75 par CPU, 20 GiB libres. Seuils indicatifs, à recaler sur 
 
 ## Recette négative HP-02
 
-Depuis la VM sujet, INetSim démarré sur l'instrumentation :
-
-```bash
-sudo hp02-negative-test.sh
-```
+Lancée automatiquement au premier démarrage du sujet (image du script ci-dessus) ;
+à relire avec `virt-cat --format=qcow2` (le format évite la sonde `qemu-img`,
+bloquée par le verrou du disque en cours d'usage).
 
 Contrôle positif d'abord : le DNS du lab doit répondre par une adresse `192.0.2.*`
 (sinon `INCONCLUSIVE`, code 3 : sans résolveur, toutes les sondes échoueraient pour
@@ -123,6 +145,21 @@ TrueNAS `172.17.0.24`, Talos `172.17.0.50`, workstation `172.17.0.57`, passerell
 Preuve indépendante côté hyperviseur : `sudo nabla-lab status` avant et après ;
 seules les règles `drop` doivent compter, aucun paquet du lab n'apparaît sur
 `eno1` (`sudo tcpdump -ni eno1 net 192.0.2.0/24` vide pendant la recette).
+
+**Réception du 05/12/2026** (journaux dans `~/w/ansible-workstation-ops/lab-run-20261205/`) :
+
+| Run | Résultat | Cause / correctif |
+| --- | --- | --- |
+| 1 | 25/25 sondes bloquées, faux `FAIL dns-lab` | INetSim arrêté (directive en double) ; `dig +short` écrit son erreur sur stdout, prise pour une réponse : le script ne garde plus que les IPv4 (test de non-régression) |
+| 2 | `INCONCLUSIVE` (code 3), classement correct | `start` après `stop` échouait (XML sans UUID contre domaine resté défini) : `stop` fait `undefine` ; DNS INetSim muet |
+| 3 | **`HP-02 negative: PASS`** (code 0) | dnsmasq pour le DNS du lab |
+
+Côté hyperviseur au run 3 : `drop` vers l'extérieur du pont 0 paquet, trafic intra-pont
+547 paquets acceptés, 6 paquets invité → hôte rejetés, 0 sortie de l'hôte vers le pont.
+Capture `eno1` des runs 1 à 3 : 0 paquet `192.0.2.0/24`, 0 trame des MAC du lab,
+0 IPv6 routable (seul du multicast/link-local d'autres appareils du LAN).
+Le préflight a refusé un premier départ (charge 9,9 pour 8 CPU) : deux `tldr --update`
+bloqués depuis 13 h et 2 j 20 h, arrêtés (l'un lancé par `/opt/script/boot-update-user.sh`).
 
 ## Limites connues
 
