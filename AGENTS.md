@@ -42,6 +42,7 @@ when a task needs tests, diagnostics, or a handoff.
   The engine uses the existing offline and publication gates; never invokes OS
   apply or host diagnostics. If absent, keep the current local workflow and mark
   the common engine `NOT_RUN`; do not install automatically.
+- The [canonical engine](https://github.com/AlbanAndrieu/nabla-openclaw/blob/master/scripts/coder/devbox-pass-triage.py) and [extension contract](https://github.com/AlbanAndrieu/nabla-openclaw/pull/57) belong to nabla-openclaw. W12 plans only a reviewed adapter for workstation-specific offline contracts and gates, if needed, not another engine. Keep all existing tests until parity; no host apply or runtime proof inferred.
 
 ## PR cooperation and batch publication
 
