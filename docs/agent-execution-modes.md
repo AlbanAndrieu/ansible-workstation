@@ -26,6 +26,25 @@ n'atteste jamais l'accès à la Workstation.
 5. Rendre uniquement : fichiers modifiés, test réellement exécuté et
    prochain contrôle runtime/GO-NO-GO. Aucun log complet positif en contexte.
 
+## Moteur partagé sur la Workstation
+
+Installer le moteur depuis un clone OpenClaw propre et un SHA approuvé, selon
+[la procédure centrale](https://github.com/AlbanAndrieu/nabla-openclaw/blob/master/docs/pass-triage-local.md).
+Ne pas le copier dans Ansible ni l'installer via un playbook système.
+Depuis une worktree dédiée de ce dépôt, branche et PR préparées :
+
+```bash
+mise run agent-pass-start
+# Corriger l'ITEM et committer ; même commande sur EN_COURS.
+mise run agent-pass-check
+mise run agent-pass-report
+```
+
+La qualité, les hooks et les modes d'exécution de ce dépôt restent prioritaires.
+Le triage utilise le CPU local mais force les gates offline ; audits OS, DNS,
+YubiKey, systemd et TrueNAS restent des preuves distinctes et opt-in. Une
+installation de l'outil utilisateur ne constitue pas un déploiement OS.
+
 ## Synchronisation des PR et regroupement des modifications
 
 - Examiner les PR ouvertes, leurs HEAD/base et les fichiers en chevauchement.

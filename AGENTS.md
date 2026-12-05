@@ -34,6 +34,15 @@ when a task needs tests, diagnostics, or a handoff.
   mutation, YubiKey operations or third-party skill execution. Explicit
   user approval remains required for these changes.
 
+## Common personal-agent pass
+
+- On a prepared, isolated worktree, use the reviewed user-installed `pass-triage`
+  protocol 2 (`mise run agent-pass-start`, then `agent-pass-check` and
+  `agent-pass-report`). Every continuation before the final report calls a tool.
+  The engine uses the existing offline and publication gates; never invokes OS
+  apply or host diagnostics. If absent, keep the current local workflow and mark
+  the common engine `NOT_RUN`; do not install automatically.
+
 ## PR cooperation and batch publication
 
 - **Reuse an existing open PR** when it matches the task. Compare base/HEAD,
