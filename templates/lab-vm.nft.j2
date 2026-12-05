@@ -1,0 +1,32 @@
+# H04 lab hypervisor firewall, loaded by `nabla-lab start`, removed by `nabla-lab kill`.
+# Lab guests reach each other only, over IPv4/ARP; nothing reaches the host, the LAN or the WAN.
+# Independent of the libvirt network (no forward) and of the in-guest configuration.
+{% set taps = workstation_lab_vm_domains | map(attribute='tap') | map('tojson') | join(', ') %}
+table bridge nabla_lab
+delete table bridge nabla_lab
+table bridge nabla_lab {
+  chain forward {
+    type filter hook forward priority -10; policy accept;
+    iifname { {{ taps }} } ether type != { ip, arp } counter drop
+    iifname { {{ taps }} } oifname { {{ taps }} } counter accept
+    iifname { {{ taps }} } counter drop
+    oifname { {{ taps }} } counter drop
+  }
+  chain input {
+    type filter hook input priority -10; policy accept;
+    iifname { {{ taps }} } counter drop
+  }
+}
+
+table inet nabla_lab
+delete table inet nabla_lab
+table inet nabla_lab {
+  chain input {
+    type filter hook input priority -10; policy accept;
+    iifname "{{ workstation_lab_vm_bridge }}" counter drop
+  }
+  chain output {
+    type filter hook output priority -10; policy accept;
+    oifname "{{ workstation_lab_vm_bridge }}" counter drop
+  }
+}

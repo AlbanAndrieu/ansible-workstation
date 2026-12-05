@@ -1,0 +1,6 @@
+<!-- H04 lab segment. Deliberately without forward, ip or ipv6 elements: no NAT, no route,
+     no host address, no host DHCP or DNS. DNS is INetSim on the instrumentation guest. -->
+<network>
+  <name>{{ workstation_lab_vm_network }}</name>
+  <bridge name='{{ workstation_lab_vm_bridge }}' stp='on' delay='0'/>
+</network>

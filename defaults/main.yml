@@ -277,3 +277,36 @@ workstation_split_dns_persistent_nta_remove_enabled: false
 # Explicit opt-in, including separate rollback; never both flags true.
 workstation_split_dns_nta_dispatcher_enabled: false
 workstation_split_dns_nta_dispatcher_remove_enabled: false
+
+# Opt-in H04 HP-02/HP-10 lab (nabla-compose docs/security/deception-lab.md): two throwaway KVM
+# guests on an isolated libvirt network. Off by default; nothing is ever autostarted.
+workstation_lab_vm_enabled: false
+workstation_lab_vm_network: nabla-lab
+workstation_lab_vm_bridge: virbr-nlab
+# base/<name>.qcow2 is the clean snapshot (built offline by the owner, read-only);
+# run/<name>.qcow2 is the per-run overlay, recreated after every run.
+workstation_lab_vm_dir: /var/lib/libvirt/nabla-lab
+# TEST-NET-1 (RFC 5737): never routed and never the homelab 172.17.0.0/24.
+# Fill base_sha256 in host_vars once the base images exist: start refuses without it.
+workstation_lab_vm_domains:
+  - name: nabla-lab-instrumentation
+    role: instrumentation
+    memory_mib: 2048
+    vcpus: 1
+    ip: 192.0.2.2
+    mac: "52:54:00:4e:4c:02"
+    tap: nlab-instr
+    base_sha256: ""
+  - name: nabla-lab-subject
+    role: subject
+    memory_mib: 3072
+    vcpus: 2
+    ip: 192.0.2.10
+    mac: "52:54:00:4e:4c:10"
+    tap: nlab-subj
+    base_sha256: ""
+# Preflight: MemAvailable must cover the guests plus this reserve (Ollama keeps running).
+workstation_lab_vm_min_free_after_mib: 4096
+workstation_lab_vm_min_disk_gib: 20
+# 1-minute load average per CPU above which start aborts.
+workstation_lab_vm_max_load_per_cpu: "0.75"

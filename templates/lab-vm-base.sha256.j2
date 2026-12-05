@@ -1,0 +1,3 @@
+{% for d in workstation_lab_vm_domains if d.base_sha256 %}
+{{ d.base_sha256 }}  {{ workstation_lab_vm_dir }}/base/{{ d.name }}.qcow2
+{% endfor %}

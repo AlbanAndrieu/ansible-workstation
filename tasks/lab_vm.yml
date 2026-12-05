@@ -1,0 +1,110 @@
+---
+# H04 HP-02/HP-10 isolated lab (nabla-compose docs/security/deception-lab.md), docs/lab-vm-isolated.md.
+# Installs libvirt, renders the network/domain XML and nftables contract into /etc/nabla-lab and
+# installs the nabla-lab script. It never defines, starts or autostarts a network or VM:
+# that is `sudo nabla-lab start`, on demand. The owner is not added to the libvirt group
+# (root-equivalent): the lab is driven with sudo only.
+- name: workstation | Validate the lab VM settings
+  ansible.builtin.assert:
+    that:
+      - ansible_distribution == 'Ubuntu'
+      - workstation_lab_vm_domains | map(attribute='role') | sort == ['instrumentation', 'subject']
+      - (subject.memory_mib | int) >= 2048 and (subject.memory_mib | int) <= 4096
+      - (subject.vcpus | int) == 2
+      - (instrumentation.memory_mib | int) >= 2048 and (instrumentation.memory_mib | int) <= 3072
+      - (instrumentation.vcpus | int) in [1, 2]
+      - workstation_lab_vm_domains | map(attribute='ip') | select('match', '^172\\.17\\.') | list | length == 0
+      - workstation_lab_vm_domains | map(attribute='tap') | map('length') | max <= 15
+    fail_msg: Lab VMs are subject 2-4 GiB/2 vCPU and instrumentation 2-3 GiB/1-2 vCPU, off the homelab LAN.
+  vars:
+    subject: "{{ workstation_lab_vm_domains | selectattr('role', 'eq', 'subject') | first }}"
+    instrumentation: "{{ workstation_lab_vm_domains | selectattr('role', 'eq', 'instrumentation') | first }}"
+  tags: [security, lab_vm]
+
+# No virt-manager, SPICE or USB redirection: the guests get a serial console only.
+- name: workstation | Install KVM, libvirt and nftables for the lab
+  ansible.builtin.apt:
+    name:
+      - qemu-system-x86
+      - qemu-utils
+      - libvirt-daemon-system
+      - libvirt-clients
+      - nftables
+    install_recommends: false
+    state: present
+  become: true
+  tags: [security, lab_vm]
+
+# libvirt-daemon-system autostarts a NAT network (virbr0). The lab never uses it; keep it off at boot.
+- name: workstation | Keep the libvirt NAT default network off at boot
+  ansible.builtin.file:
+    path: /etc/libvirt/qemu/networks/autostart/default.xml
+    state: absent
+  become: true
+  tags: [security, lab_vm]
+
+- name: workstation | Create the lab directories
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "{{ item.mode }}"
+  loop:
+    - { path: /etc/nabla-lab, mode: "0750" }
+    - { path: /usr/local/share/nabla-lab, mode: "0755" }
+    # 0711: qemu (libvirt-qemu) traverses to the images libvirt hands it, nobody lists them.
+    - { path: "{{ workstation_lab_vm_dir }}", mode: "0711" }
+    - { path: "{{ workstation_lab_vm_dir }}/base", mode: "0711" }
+    - { path: "{{ workstation_lab_vm_dir }}/run", mode: "0711" }
+  become: true
+  tags: [security, lab_vm]
+
+- name: workstation | Render the lab network, firewall and settings
+  ansible.builtin.template:
+    src: "{{ item.src }}"
+    dest: "/etc/nabla-lab/{{ item.dest }}"
+    owner: root
+    group: root
+    mode: "0640"
+  loop:
+    - { src: lab-vm-network.xml.j2, dest: network.xml }
+    - { src: lab-vm.nft.j2, dest: lab.nft }
+    - { src: lab-vm.env.j2, dest: lab.env }
+    - { src: lab-vm-base.sha256.j2, dest: base.sha256 }
+  become: true
+  tags: [security, lab_vm]
+
+- name: workstation | Render the lab guest definitions
+  ansible.builtin.template:
+    src: lab-vm-domain.xml.j2
+    dest: "/etc/nabla-lab/{{ item.name }}.xml"
+    owner: root
+    group: root
+    mode: "0640"
+  loop: "{{ workstation_lab_vm_domains }}"
+  loop_control:
+    label: "{{ item.name }}"
+  become: true
+  tags: [security, lab_vm]
+
+- name: workstation | Install the nabla-lab lifecycle script
+  ansible.builtin.copy:
+    src: nabla-lab.sh
+    dest: /usr/local/sbin/nabla-lab
+    owner: root
+    group: root
+    mode: "0750"
+  become: true
+  tags: [security, lab_vm]
+
+# Copied into the subject base image by the owner (virt-customize --copy-in), run from the guest.
+- name: workstation | Install the HP-02 negative acceptance script
+  ansible.builtin.copy:
+    src: lab-hp02-negative-test.sh
+    dest: /usr/local/share/nabla-lab/hp02-negative-test.sh
+    owner: root
+    group: root
+    mode: "0755"
+  become: true
+  tags: [security, lab_vm]
