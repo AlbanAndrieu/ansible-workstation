@@ -319,3 +319,10 @@ Reste à faire :
 4. Restes de pfSense à retirer ou réorienter : `scripts/diagnose-wifi-path.py` (contrôles propres à
    pfSense), `stabilize_apache_probe_source: 172.17.0.1` dans `playbooks/stabilize-workstation.yml`,
    le commentaire de `tasks/services.yml`, et les entrées `172.17.0.x` de `/etc/hosts`.
+
+## CRYPTO-01 / H13 — SSH et crypto-agilité (07/12)
+
+- Inventaire de clés publiques du compte courant et clés hôte : `python3 scripts/audit-ssh-crypto.py` ; option `--strict` pour la gate locale, `--include-fingerprints` uniquement vers fichier privé 0600. Aucune clé privée, aucun agent, aucun scan réseau. Périmètres multi-comptes, GitHub, clés centralisées et certificats CA à compléter.
+- Politique candidate [sshd-crypto-policy.conf](../files/sshd-crypto-policy.conf) : refus des algorithmes legacy et RSA < 3072 (choix local, distinct de PQC). Ne pas installer ni démarrer sshd : il est volontairement arrêté/masqué. Comparer `sshd -T` et les Match effectifs, accès console et secours, validation `sshd -t`, déploiement Ansible explicite puis tests négatifs sur canari, rollback et vérification de l'état masqué.
+- OpenSSL Ubuntu : contrôler MinProtocol et SECLEVEL par consommateur, ne pas appliquer globalement sans recette TLS/Restic/NFS/GitHub. Préférer PQ KEX hybride ; ne pas révoquer les clés FIDO2. [Politique H13](https://github.com/AlbanAndrieu/nabla-compose/blob/master/docs/security/homelab-crypto-agility-audit.md).
+- Cible CBOM et jointure catalogue V2 chez Compose ; pas de publication de l'inventaire brut. Runtime, L2/L3 et enforcement effectif NOT_RUN.
