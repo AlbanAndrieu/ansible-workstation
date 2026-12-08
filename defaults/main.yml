@@ -278,6 +278,14 @@ workstation_split_dns_persistent_nta_remove_enabled: false
 workstation_split_dns_nta_dispatcher_enabled: false
 workstation_split_dns_nta_dispatcher_remove_enabled: false
 
+# Mitigate the recurring Intel I219-V (e1000e) "Detected Hardware Unit Hang" on
+# eno1: a NetworkManager dispatcher disables TX segmentation / generic receive
+# offload on up/DHCP-renewal/reapply (a NIC reset re-enables it). Without it the
+# TX unit hangs, DHCP cannot renew and the LAN IPv4 is lost until reboot.
+# Explicit opt-in, with a separate rollback flag; never both true.
+workstation_nic_offload_fix_enabled: false
+workstation_nic_offload_fix_remove_enabled: false
+
 # Opt-in H04 HP-02/HP-10 lab (nabla-compose docs/security/deception-lab.md): two throwaway KVM
 # guests on an isolated libvirt network. Off by default; nothing is ever autostarted.
 workstation_lab_vm_enabled: false

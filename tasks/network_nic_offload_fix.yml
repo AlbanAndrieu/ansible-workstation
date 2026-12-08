@@ -1,0 +1,40 @@
+---
+# Preferred persistent approach: NetworkManager owns eno1; a dispatcher reapplies
+# the e1000e offload mitigation on up / DHCP renewal / reapply. No NM restart and
+# no global change. Explicit opt-in, with a separate rollback flag.
+- name: workstation | Validate NIC offload fix preconditions
+  ansible.builtin.assert:
+    that:
+      - not ((workstation_nic_offload_fix_enabled | bool) and (workstation_nic_offload_fix_remove_enabled | bool))
+    fail_msg: Do not install and remove the eno1 offload dispatcher together.
+  tags: [network]
+
+- name: workstation | Ensure NetworkManager dispatcher directory for NIC offload fix
+  ansible.builtin.file:
+    path: /etc/NetworkManager/dispatcher.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  become: true
+  when: workstation_nic_offload_fix_enabled | bool
+  tags: [network]
+
+- name: workstation | Install eno1 e1000e offload mitigation NetworkManager dispatcher
+  ansible.builtin.copy:
+    src: "{{ role_path | default(playbook_dir ~ '/..') }}/files/networkmanager-nic-offload-fix-dispatcher.sh"
+    dest: /etc/NetworkManager/dispatcher.d/60-nabla-nic-offload-fix
+    owner: root
+    group: root
+    mode: "0700"
+  become: true
+  when: workstation_nic_offload_fix_enabled | bool
+  tags: [network]
+
+- name: workstation | Remove eno1 offload dispatcher on explicit rollback
+  ansible.builtin.file:
+    path: /etc/NetworkManager/dispatcher.d/60-nabla-nic-offload-fix
+    state: absent
+  become: true
+  when: workstation_nic_offload_fix_remove_enabled | bool
+  tags: [network]
