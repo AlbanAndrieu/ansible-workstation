@@ -212,6 +212,11 @@ workstation_wazuh_agent_enabled: false
 workstation_wazuh_manager: 172.17.0.24
 workstation_wazuh_agent_version: 4.14.7-1
 
+# Opt-in: Grafana Alloy ships the whole systemd journal (system and user units) to Loki on
+# TrueNAS (nabla-compose apps/grafana). The alloy package comes from the Grafana APT repository.
+workstation_alloy_enabled: false
+workstation_alloy_loki_url: http://172.17.0.24:3100/loki/api/v1/push
+
 # Opt-in: Canonical authd with the Microsoft Entra ID broker (snap authd-msentraid): Entra login
 # at GDM/SSH. Public client with device flow: no client secret, only identifiers (not secrets).
 # Fill tenant and client IDs from the Entra app registration in host_vars, never here.

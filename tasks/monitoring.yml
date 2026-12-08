@@ -8,3 +8,9 @@
   tags:
     - package
     - cmdb
+
+# Opt-in log shipping: a third-party APT repository and a daemon reading the whole journal.
+- name: workstation | Load optional Alloy journal shipping
+  ansible.builtin.import_tasks: monitoring_alloy.yml
+  when: workstation_alloy_enabled | bool
+  tags: [monitoring, alloy]

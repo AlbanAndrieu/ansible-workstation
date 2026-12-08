@@ -1,0 +1,57 @@
+---
+# Grafana Alloy: the whole systemd journal (system and user units) to Loki on TrueNAS.
+# Docker containers log to json-file under root-only /var/lib/docker: not collected, since reading
+# the Docker socket would make the alloy user root-equivalent.
+# Rollback: sudo systemctl disable --now alloy
+- name: workstation | Validate Alloy settings
+  ansible.builtin.assert:
+    that:
+      - workstation_alloy_loki_url is match('^https?://[^/]+/loki/api/v1/push$')
+  tags: [monitoring, alloy]
+
+- name: workstation | Add the Grafana APT repository
+  ansible.builtin.deb822_repository:
+    name: grafana
+    types: deb
+    uris: https://apt.grafana.com
+    suites: stable
+    components: main
+    signed_by: https://apt.grafana.com/gpg.key
+  become: true
+  tags: [monitoring, alloy]
+
+- name: workstation | Install Alloy
+  ansible.builtin.apt:
+    name: alloy
+    update_cache: true
+  become: true
+  tags: [monitoring, alloy]
+
+# The package already puts alloy in systemd-journal and adm; keep it enforced.
+- name: workstation | Let Alloy read the journal
+  ansible.builtin.user:
+    name: alloy
+    groups: [systemd-journal, adm]
+    append: true
+  become: true
+  tags: [monitoring, alloy]
+
+- name: workstation | Configure Alloy to ship the journal to Loki
+  ansible.builtin.template:
+    src: alloy-journal.alloy.j2
+    dest: /etc/alloy/config.alloy
+    owner: root
+    group: alloy
+    mode: "0640"
+    validate: alloy fmt %s
+  become: true
+  register: workstation_alloy_conf
+  tags: [monitoring, alloy]
+
+- name: workstation | Enable Alloy
+  ansible.builtin.systemd_service:
+    name: alloy.service
+    enabled: true
+    state: "{{ 'restarted' if workstation_alloy_conf is changed else 'started' }}"
+  become: true
+  tags: [monitoring, alloy]

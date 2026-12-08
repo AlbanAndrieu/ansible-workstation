@@ -1,0 +1,42 @@
+// {{ ansible_managed }}
+// Whole systemd journal to Loki on TrueNAS. Labels stay low-cardinality (host, unit, level).
+loki.relabel "journal" {
+  forward_to = []
+
+  rule {
+    source_labels = ["__journal__systemd_unit"]
+    target_label  = "unit"
+  }
+  rule {
+    source_labels = ["__journal__systemd_user_unit"]
+    target_label  = "user_unit"
+  }
+  rule {
+    source_labels = ["__journal_syslog_identifier"]
+    target_label  = "syslog_identifier"
+  }
+  rule {
+    source_labels = ["__journal_priority_keyword"]
+    target_label  = "level"
+  }
+  rule {
+    source_labels = ["__journal__transport"]
+    target_label  = "transport"
+  }
+}
+
+loki.source.journal "workstation" {
+  max_age       = "12h"
+  relabel_rules = loki.relabel.journal.rules
+  labels        = {
+    job  = "workstation-journal",
+    host = "{{ ansible_hostname }}",
+  }
+  forward_to = [loki.write.truenas.receiver]
+}
+
+loki.write "truenas" {
+  endpoint {
+    url = "{{ workstation_alloy_loki_url }}"
+  }
+}
