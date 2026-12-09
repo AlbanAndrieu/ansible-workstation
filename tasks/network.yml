@@ -56,3 +56,9 @@
   ansible.builtin.import_tasks: network_opensnitch.yml
   when: workstation_opensnitch_enabled | bool
   tags: [network, opensnitch]
+
+# Mitigate the recurring Intel I219-V (e1000e) TX "Hardware Unit Hang" on eno1.
+- name: workstation | Load optional eno1 e1000e offload mitigation
+  ansible.builtin.import_tasks: network_nic_offload_fix.yml
+  when: workstation_nic_offload_fix_enabled | bool or workstation_nic_offload_fix_remove_enabled | bool
+  tags: [network]
