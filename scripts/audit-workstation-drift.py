@@ -147,10 +147,36 @@ def storage(_runner, _now, mounts=("/", "/home")):
     return status, {"used_percent": used}
 
 
+def cleanup_timer(runner, _now):
+    # W11 : le 11/12, le timer donné en place depuis le 22/11 n'était plus installé.
+    rc, out = runner(
+        [
+            "/usr/bin/systemctl",
+            "--user",
+            "show",
+            "workstation-cleanup.timer",
+            "-p",
+            "LoadState",
+            "-p",
+            "ActiveState",
+        ],
+    )
+    props = (
+        dict(line.partition("=")[::2] for line in out.splitlines()) if rc == 0 else {}
+    )
+    load, active = props.get("LoadState"), props.get("ActiveState")
+    if load is None or active is None:
+        return "NOT_RUN", {"reason": "user_systemd_unavailable"}
+    detail = {"load_state": load, "active_state": active}
+    # Absent ou arrêté : avertissement seulement, l'installation reste manuelle.
+    return ("PASS" if load == "loaded" and active == "active" else "WARN"), detail
+
+
 COLLECTORS = (
     ("gnome_session_lock", gnome_lock),
     ("backup_restic", backup),
     ("storage_capacity", storage),
+    ("cleanup_timer", cleanup_timer),
 )
 
 

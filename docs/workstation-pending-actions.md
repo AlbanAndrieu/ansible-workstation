@@ -162,12 +162,12 @@ mise run zabbix-host-check
 9. **Howdy** : l'apply écrit `disabled = true` dans sa configuration ; l'activation PAM reste à
    nabla-yubikey. Appliquer ?
 10. **Lot « vieilles distributions »** : livré d'après la roadmap du 10/11. Ne pas reproduire l'ancienne instruction de committer « 51 fichiers indexés » : inspecter les changements locaux et respecter les propriétaires des autres sessions.
-11. **Profil minimal opt-in** : `tasks/workstation.yml` importe sans condition ses 50 fichiers de
+11. **Tranchée le 11/12** : `workstation_profile: minimal` (défaut `full`). **Profil minimal opt-in** : `tasks/workstation.yml` importe sans condition ses 50 fichiers de
     tâches, et chacun dépend de ses propres `*_enabled` (68 dans `defaults/main.yml`). Proposition :
     une variable `workstation_profile: minimal` qui n'importe que sécurité, réseau, git, éditeur,
     Python, conteneurs, sauvegarde et réglages système, tout le reste restant opt-in. Quel
     périmètre ? Ces fichiers sont dans le lot de la question 10 : il faut le commiter d'abord.
-12. **Scripts OpenClaw de nabla-compose** : 59 scripts restent dans `scripts/workstation/` (et 3
+12. **Tranchée le 11/12** : les 2 scripts de la gateway du poste sont retirés de nabla-compose, le reste y relève de LiteLLM. **Scripts OpenClaw de nabla-compose** : 59 scripts restent dans `scripts/workstation/` (et 3
     dans `scripts/truenas/`). Ils servent la gateway du poste, arrêtée depuis la bascule du 3/11 et
     gardée seulement pour le retour arrière. Les retirer de nabla-compose une fois ce retour arrière
     abandonné, ou porter ceux qui servent encore vers `nabla-openclaw` ?

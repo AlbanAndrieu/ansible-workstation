@@ -329,6 +329,7 @@ class WorkstationCleanupContracts(unittest.TestCase):
         self.assertIn("IOSchedulingClass=idle", service)
         self.assertIn("Persistent=true", timer)
         self.assertIn("OnCalendar=Sun", timer)
+        self.assertIn("Environment=DOCKER_UNUSED_IMAGE_DAYS=7", service)
         self.assertIn(
             "systemctl --user enable --now workstation-cleanup.timer",
             self.calls(),

@@ -7,7 +7,8 @@ import tempfile
 import unittest
 
 SPEC = importlib.util.spec_from_file_location(
-    "ssh_crypto", Path(__file__).resolve().parents[1] / "scripts/audit-ssh-crypto.py"
+    "ssh_crypto",
+    Path(__file__).resolve().parents[1] / "scripts/audit-ssh-crypto.py",
 )
 MODULE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(MODULE)
@@ -16,9 +17,18 @@ SPEC.loader.exec_module(MODULE)
 class SshCryptoTest(unittest.TestCase):
     def test_policy_separates_classical_and_pqc(self):
         self.assertEqual(MODULE.classify("RSA", 1024), ("WEAK", "CLASSICAL_MIGRATION"))
-        self.assertEqual(MODULE.classify("RSA", 2048), ("BELOW_TARGET", "CLASSICAL_MIGRATION"))
-        self.assertEqual(MODULE.classify("RSA", 4096), ("MODERN", "CLASSICAL_MIGRATION"))
-        self.assertEqual(MODULE.classify("ED25519-SK", 256), ("MODERN", "CLASSICAL_MIGRATION"))
+        self.assertEqual(
+            MODULE.classify("RSA", 2048),
+            ("BELOW_TARGET", "CLASSICAL_MIGRATION"),
+        )
+        self.assertEqual(
+            MODULE.classify("RSA", 4096),
+            ("MODERN", "CLASSICAL_MIGRATION"),
+        )
+        self.assertEqual(
+            MODULE.classify("ED25519-SK", 256),
+            ("MODERN", "CLASSICAL_MIGRATION"),
+        )
         self.assertEqual(MODULE.classify("future", 256), ("UNKNOWN", "UNKNOWN"))
 
     def test_public_fixture_and_symlink(self):
@@ -29,8 +39,21 @@ class SshCryptoTest(unittest.TestCase):
             host = root / "host"
             host.mkdir()
             path = root / "synthetic"
-            subprocess.run(["/usr/bin/ssh-keygen", "-q", "-t", "ed25519", "-N", "",
-                            "-C", "private-comment", "-f", str(path)], check=True)
+            subprocess.run(
+                [
+                    "/usr/bin/ssh-keygen",
+                    "-q",
+                    "-t",
+                    "ed25519",
+                    "-N",
+                    "",
+                    "-C",
+                    "private-comment",
+                    "-f",
+                    str(path),
+                ],
+                check=True,
+            )
             public = ssh / "test.pub"
             public.write_bytes(path.with_suffix(".pub").read_bytes())
             private = MODULE.inventory(root, host, True)

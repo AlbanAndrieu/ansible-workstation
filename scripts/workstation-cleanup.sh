@@ -202,7 +202,8 @@ run_user() {
 
 prune_unused_docker_images() {
   [ -n "$DOCKER_UNUSED_IMAGE_DAYS" ] && have docker || return 0
-  echo "--- docker images unused for ${DOCKER_UNUSED_IMAGE_DAYS}d"
+  # « until » porte sur la date de création de l'image, pas sur son dernier usage.
+  echo "--- docker images without a container, created over ${DOCKER_UNUSED_IMAGE_DAYS}d ago"
   docker image prune --all --force --filter "until=$((DOCKER_UNUSED_IMAGE_DAYS * 24))h"
 }
 
@@ -217,6 +218,8 @@ Description=Weekly cleanup of regenerable developer caches (BleachBit)
 Type=oneshot
 # mise shims: uv, pre-commit and go come from mise, absent from the default user PATH.
 Environment=PATH=%h/.local/share/mise/shims:%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+# Images sans conteneur créées il y a plus de 7 jours : retéléchargeables (W11, décision du 11/12).
+Environment=DOCKER_UNUSED_IMAGE_DAYS=7
 ExecStart=/usr/bin/bash $ROOT/scripts/workstation-cleanup.sh periodic
 Nice=19
 IOSchedulingClass=idle

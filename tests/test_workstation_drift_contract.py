@@ -36,6 +36,7 @@ REPORTS = {
     "audit-input-capture.py": (2, {"verdict": "deskflow_unauthenticated_peers"}),
     "audit-openclaw-source.py": (None, ""),
 }
+TIMER = {"state": "LoadState=loaded\nActiveState=active\n"}
 GSETTINGS = {
     "idle-delay": "uint32 300",
     "lock-enabled": "true",
@@ -53,6 +54,8 @@ def runner(overrides=None):
             return rc, json.dumps(data) if isinstance(data, dict) else data
         if argv[0].endswith("gsettings"):
             return 0, GSETTINGS[argv[-1]] + "\n"
+        if argv[0].endswith("systemctl") and "--user" in argv:
+            return 0, TIMER["state"]
         if argv[0].endswith("systemctl"):
             stamp = int(NOW.timestamp()) - 3600
             return 0, f"InactiveEnterTimestamp=@{stamp}\nResult=success\n"
@@ -104,6 +107,21 @@ class DriftContracts(unittest.TestCase):
         finally:
             GSETTINGS.update({"idle-delay": "uint32 300", "lock-enabled": "true"})
 
+    def test_missing_cleanup_timer_warns(self):
+        self.assertEqual(
+            mod.audit(runner(), NOW)["checks"]["cleanup_timer"]["status"],
+            "PASS",
+        )
+        try:
+            TIMER["state"] = "LoadState=not-found\nActiveState=inactive\n"
+            check = mod.audit(runner(), NOW)["checks"]["cleanup_timer"]
+        finally:
+            TIMER["state"] = "LoadState=loaded\nActiveState=active\n"
+        self.assertEqual(
+            (check["status"], check["detail"]["load_state"]),
+            ("WARN", "not-found"),
+        )
+
     def test_unreadable_sources_are_not_run(self):
         def broken(argv):
             return None, ""
@@ -114,6 +132,7 @@ class DriftContracts(unittest.TestCase):
             {c["status"] for c in report["checks"].values() if c["source"] != "inline"},
         )
         self.assertEqual(report["checks"]["backup_restic"]["status"], "NOT_RUN")
+        self.assertEqual(report["checks"]["cleanup_timer"]["status"], "NOT_RUN")
         self.assertEqual(report["repo_commit"], "unknown")
 
 
