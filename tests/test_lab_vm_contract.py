@@ -184,7 +184,9 @@ class LabScriptsTests(unittest.TestCase):
             (self.dir / "run" / f"{guest}.qcow2").write_text("evidence")
         (self.dir / "run" / "unrelated.qcow2").write_text("keep")
         (self.dir / "network").write_text("yes")
-        (self.dir / "tables").write_text("table bridge nabla_lab\ntable inet nabla_lab\n")
+        (self.dir / "tables").write_text(
+            "table bridge nabla_lab\ntable inet nabla_lab\n"
+        )
         (bin_dir / "virsh").write_text(
             """#!/bin/sh
 shift 2
@@ -325,9 +327,7 @@ esac
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("another lab lifecycle operation", result.stderr)
         self.assertEqual(calls, "")
-        self.assertEqual(
-            len(list((self.dir / "run").glob("nabla-lab-*.qcow2"))), 2
-        )
+        self.assertEqual(len(list((self.dir / "run").glob("nabla-lab-*.qcow2"))), 2)
 
     def negative(
         self,
