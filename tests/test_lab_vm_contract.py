@@ -172,34 +172,149 @@ class LabScriptsTests(unittest.TestCase):
         self.assertIn("CPU", self.preflight(64 * 1024 * 1024, "9999", 0).stderr)
         self.assertIn("disk", self.preflight(64 * 1024 * 1024, "0.00", 10**9).stderr)
 
-    def test_stop_undefines_guests_so_the_next_start_can_define_them(self):
-        # 05/12: start after stop failed: the UUID-less XML clashed with the
-        # leftover domain definition.
-        self.preflight(64 * 1024 * 1024, "0.00", 0)  # writes lab.env into self.dir
+    def teardown_fixture(self, action, failure="", state="running"):
+        self.preflight(64 * 1024 * 1024, "0.00", 0)
         bin_dir = self.dir / "stopbin"
         bin_dir.mkdir()
-        log = self.dir / "virsh.log"
-        (bin_dir / "virsh").write_text(
-            f'#!/bin/sh\necho "$@" >> {log}\n'
-            '[ "$3" = domstate ] && echo "shut off"\nexit 0\n',
+        (self.dir / "run").mkdir()
+        guests = ("nabla-lab-instrumentation", "nabla-lab-subject")
+        for guest in guests:
+            (self.dir / guest).write_text(state)
+            (self.dir / "run" / f"{guest}.qcow2").write_text("evidence")
+        (self.dir / "network").write_text("yes")
+        (self.dir / "tables").write_text(
+            "table bridge nabla_lab\ntable inet nabla_lab\n"
         )
-        (bin_dir / "qemu-img").write_text("#!/bin/sh\nexit 0\n")
+        (bin_dir / "virsh").write_text(
+            """#!/bin/sh
+shift 2
+echo "$*" >> "$FIXTURE/calls"
+case "$1" in
+list)
+  [ "$FAILURE" != list ] || exit 1
+  for d in nabla-lab-instrumentation nabla-lab-subject; do
+    [ ! -f "$FIXTURE/$d" ] || echo "$d"
+  done ;;
+domstate)
+  cat "$FIXTURE/$2" ;;
+destroy)
+  [ "$FAILURE" != destroy ] || exit 1
+  [ "$FAILURE" = still-running ] || echo "shut off" > "$FIXTURE/$2" ;;
+undefine)
+  [ "$FAILURE" != undefine ] || exit 1
+  [ "$FAILURE" = still-defined ] || rm "$FIXTURE/$2" ;;
+net-list)
+  [ "$FAILURE" != net-list ] || exit 1
+  [ ! -f "$FIXTURE/network" ] || echo nabla-lab ;;
+net-info)
+  printf 'Active: %s\\n' "$(cat "$FIXTURE/network")" ;;
+net-destroy)
+  [ "$FAILURE" != net-destroy ] || exit 1
+  [ "$FAILURE" = net-active ] || echo no > "$FIXTURE/network" ;;
+net-undefine)
+  [ "$FAILURE" != net-undefine ] || exit 1
+  rm "$FIXTURE/network" ;;
+*) exit 99 ;;
+esac
+"""
+        )
+        (bin_dir / "nft").write_text(
+            """#!/bin/sh
+echo "nft $*" >> "$FIXTURE/calls"
+case "$1" in
+list) cat "$FIXTURE/tables" ;;
+delete)
+  [ "$FAILURE" != nft-delete ] || exit 1
+  sed -i "/^table $3 nabla_lab$/d" "$FIXTURE/tables" ;;
+*) exit 99 ;;
+esac
+"""
+        )
+        (bin_dir / "qemu-img").write_text(
+            '#!/bin/sh\necho "qemu-img $*" >> "$FIXTURE/calls"\nexit 0\n'
+        )
         for stub in bin_dir.iterdir():
             stub.chmod(0o755)
         result = subprocess.run(
-            ["bash", str(LIFECYCLE), "stop"],
+            ["bash", str(LIFECYCLE), action],
             env={
-                **os.environ,
                 "PATH": f"{bin_dir}:/usr/bin:/bin",
                 "NABLA_LAB_CONF_DIR": str(self.dir),
+                "FIXTURE": str(self.dir),
+                "FAILURE": failure,
             },
             capture_output=True,
             text=True,
+            timeout=10,
         )
+        calls_path = self.dir / "calls"
+        calls = calls_path.read_text() if calls_path.exists() else ""
+        return result, calls
+
+    def test_stop_undefines_guests_so_the_next_start_can_define_them(self):
+        result, calls = self.teardown_fixture("stop")
         self.assertEqual(result.returncode, 0, result.stderr)
-        calls = log.read_text()
         for guest in ("nabla-lab-instrumentation", "nabla-lab-subject"):
             self.assertIn(f"undefine {guest}", calls)
+        self.assertIn("qemu-img create", calls)
+        self.assertNotIn("nft delete", calls)
+
+    def test_halt_preserves_evidence_and_firewall(self):
+        result, calls = self.teardown_fixture("halt")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("qemu-img", calls)
+        self.assertNotIn("nft delete", calls)
+        for overlay in (self.dir / "run").glob("*.qcow2"):
+            self.assertEqual(overlay.read_text(), "evidence")
+        self.assertEqual(len(list((self.dir / "run").glob("*.qcow2"))), 2)
+
+    def test_kill_refuses_failed_domain_or_network_teardown(self):
+        for failure in (
+            "list",
+            "destroy",
+            "still-running",
+            "undefine",
+            "still-defined",
+            "net-list",
+            "net-destroy",
+            "net-active",
+            "net-undefine",
+        ):
+            with self.subTest(failure=failure):
+                # Each scenario has an independent private fixture.
+                original = self.dir
+                with tempfile.TemporaryDirectory() as directory:
+                    self.dir = Path(directory)
+                    try:
+                        result, calls = self.teardown_fixture("kill", failure)
+                        self.assertNotEqual(result.returncode, 0)
+                        self.assertNotIn("nft delete", calls)
+                        self.assertNotIn("qemu-img", calls)
+                        self.assertEqual(
+                            len(list((self.dir / "run").glob("*.qcow2"))), 2
+                        )
+                    finally:
+                        self.dir = original
+
+    def test_restore_refuses_paused_guest(self):
+        result, calls = self.teardown_fixture("restore", state="paused")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertNotIn("qemu-img", calls)
+        self.assertEqual(len(list((self.dir / "run").glob("*.qcow2"))), 2)
+
+    def test_kill_removes_only_declared_overlays_after_isolation(self):
+        # Cleanup must not broaden to an arbitrary overlay glob.
+        result, calls = self.teardown_fixture("kill")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertLess(calls.index("net-undefine"), calls.index("nft delete"))
+        self.assertFalse(list((self.dir / "run").glob("*.qcow2")))
+        self.assertNotIn("run/*.qcow2", LIFECYCLE.read_text())
+
+    def test_firewall_cleanup_failure_preserves_evidence(self):
+        result, calls = self.teardown_fixture("kill", "nft-delete")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("nft delete", calls)
+        self.assertEqual(len(list((self.dir / "run").glob("*.qcow2"))), 2)
 
     def negative(
         self,
