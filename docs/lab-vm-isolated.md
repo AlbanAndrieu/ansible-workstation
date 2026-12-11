@@ -242,8 +242,41 @@ sont pas automatiquement substituables à un IDS ou à un proxy.
   brute transférée au NAS. Limiter la taille du fichier staging (10 MiB
   initialement), répertoire privé hors Git et sans lien symbolique, utiliser
   une source figée et quotas RAM/CPU. Le filtre limite les records et non
-  la taille d'un record ; le staging et la limite d'octets restent à
-  automatiser. Ne pas traiter des logs/PCAP d'échantillons réels ici.
+  la taille d'un record ; le wrapper ci-dessous borne les octets. Le staging
+  dans un répertoire de confiance reste à la charge de l'opérateur. Ne pas
+  traiter des logs/PCAP d'échantillons réels ici.
+
+### Refactoring transversal : lecture et traitement d'évidence
+
+Le pattern « fichier local borné → outil standard → projection minimale »
+est également présent dans l'audit de clés SSH et le miroir CTEM. Réutiliser
+la bibliothèque existante au lieu de créer une seconde infrastructure.
+
+- [audit_file.py](../scripts/audit_file.py) mutualise la lecture de fichiers
+  réguliers, la limite d'octets, le contrôle du descripteur et le refus
+  d'une modification constatée pendant la lecture. L'audit SSH l'utilise
+  sans exiger 0600 pour les clés publiques ; la projection EVE l'utilise
+  en mode privé (propriétaire courant et aucun accès groupe/autres).
+  Les parents doivent rester de confiance ; ce n'est pas une sandbox.
+- [audit_common.py](../scripts/audit_common.py) conserve son environnement
+  fixe et son contrat de timeout/sortie, avec stdin explicite optionnel.
+  Aucun changement des valeurs par défaut.
+- [summarize-deception-eve.py](../scripts/summarize-deception-eve.py) réutilise
+  les deux primitives ; limite 10 MiB et 100000 objets, délai 15 s, sortie
+  limitée à 4096 octets (après capture), aucun stderr brut retourné.
+  Utiliser un fichier privé local déjà figé, hors Git ; jamais un flux live.
+- Le miroir CTEM déjà déployable séparément conserve son propre contrôle
+  d'entrée : ne pas le rendre dépendant d'un nouveau fichier installé
+  sans revoir son packaging et les contrats de publication.
+
+TESTED sur les blobs exacts du lecteur, du wrapper et du lanceur :
+10 scénarios ciblés (entrée privée, permissions, lien symbolique, FIFO,
+taille, UTF-8, erreur expurgée, fichier vide, stdin historique et explicite).
+Les tests unittest sont ajoutés ; suite complète/Ruff et exécution
+ssh-keygen réelle NOT_RUN dans l'environnement distant. Aucun changement OS.
+Le contrôle d'identité du run, les révisions V2 et la provenance restent
+indispensables avant toute ingestion Alloy/OTLP ; l'agrégat n'est pas une
+attestation.
 
 ### Recette opérateur (après approbation, pas d'apply automatique)
 
@@ -259,9 +292,10 @@ indépendamment. Ne pas utiliser les règles en IPS.
 
 ```bash
 # Analyseur offline, fichier EVE privé déjà validé et borné.
-jq -n -e -f files/deception/eve-summary.jq /path/to/private/eve.json
+python3 -I scripts/summarize-deception-eve.py --source /path/to/private/eve.json
 # Contrats offline sur clone, sans aucune VM ni réseau :
 python3 -m unittest discover -s tests -p test_deception_evidence_contract.py -v
+python3 -m unittest discover -s tests -p test_audit_file_contract.py -v
 ```
 
 Pas de transmission automatique. Le proxy/DLP HTTP(S) reste NOT_RUN :
@@ -269,7 +303,7 @@ mitmproxy en mode isolé avec réponse locale sans upstream et
 `connection_strategy=lazy` à étudier, pare-feu indépendant obligatoire ;
 ne pas désactiver la validation TLS et ne pas importer de CA sur l'hôte.
 Les marqueurs HTTP clairs ne couvrent pas les tunnels chiffrés ou autres
-protocoles. Le prochain lot doit couvrir provenance/run ID, quota d'entrée
+protocoles. Le prochain lot doit couvrir provenance/run ID, staging figé
 et preuve de non-fuite, avant l'adaptateur Alloy/OTLP.
 
 Références : [Suricata EVE](https://docs.suricata.io/en/suricata-8.0.2/output/eve/eve-json-format.html),
@@ -289,5 +323,5 @@ Références : [Suricata EVE](https://docs.suricata.io/en/suricata-8.0.2/output/
   d'un blocage) : les compteurs hyperviseur font foi.
 - Reste à réceptionner : signatures Suricata sur capture synthétique et
   preuve indépendante ; reste à livrer : proxy mitmproxy/DLP (HP-10),
-  provenance, staging borné et export validé vers le SI (HP-06).
+  provenance, staging figé et export validé vers le SI (HP-06).
   Aucun flux du lab vers les SI.
