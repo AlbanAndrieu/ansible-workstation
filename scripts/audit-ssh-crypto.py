@@ -5,12 +5,17 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter
+import importlib.util
 import json
-import os
 from pathlib import Path
 import re
-import stat
 import subprocess
+
+_FILE = importlib.util.spec_from_file_location(
+    "audit_file", Path(__file__).with_name("audit_file.py")
+)
+file_reader = importlib.util.module_from_spec(_FILE)
+_FILE.loader.exec_module(file_reader)
 
 MAX_FILE = 256 * 1024
 MAX_FILES = 256
@@ -42,16 +47,8 @@ def classify(kind: str, bits: int) -> tuple[str, str]:
 
 
 def inspect_file(path: Path, scope: str, fingerprints: bool = False) -> list[dict]:
-    # Refuse symlinks, non-regular files and oversized inputs before opening.
-    with os.fdopen(
-        os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK),
-        "rb",
-    ) as file:
-        info = os.fstat(file.fileno())
-        if not stat.S_ISREG(info.st_mode) or info.st_size > MAX_FILE:
-            raise ValueError("invalid public file")
-        data = file.read(MAX_FILE + 1)
-    if len(data) > MAX_FILE or b"PRIVATE KEY" in data:
+    data = file_reader.read_bounded(path, max_bytes=MAX_FILE)
+    if b"PRIVATE KEY" in data:
         raise ValueError("invalid public file")
     lines = [
         line
