@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Lifecycle of the H04 HP-02/HP-10 isolated lab, installed by tasks/lab_vm.yml (tag lab_vm).
-# Usage (root): nabla-lab preflight|start|stop|restore|kill|status
+# Usage (root): nabla-lab preflight|start|halt|stop|restore|kill|status
 #   start    preflight, XML guards, base checksums, firewall, network, fresh overlays, guests
-#   stop     power the guests off and restore the clean snapshot (fresh overlays)
+#   halt     stop and undefine guests; retain overlays and firewall for private evidence
+#   stop     halt guests and restore the clean snapshot (fresh overlays)
 #   kill     kill switch: destroy and undefine guests and network, drop overlays and firewall
 # Nothing is ever autostarted. docs/lab-vm-isolated.md
 set -euo pipefail
@@ -16,7 +17,59 @@ die() {
   echo "nabla-lab: $*" >&2
   exit 1
 }
-virsh() { command virsh --connect qemu:///system "$@"; }
+virsh() { LC_ALL=C command virsh --connect qemu:///system "$@"; }
+
+# A failed libvirt query is not proof of absence. Use the same fixed URI and
+# locale for state checks; distinguish shut off from paused, crashed and unknown.
+domain_exists() {
+  local names
+  names=$(virsh list --all --name) || die "cannot enumerate domains; isolation retained"
+  grep -Fxq -- "$1" <<<"$names"
+}
+
+network_exists() {
+  local names
+  names=$(virsh net-list --all --name) || die "cannot enumerate networks; isolation retained"
+  grep -Fxq -- "$NABLA_LAB_NETWORK" <<<"$names"
+}
+
+assert_guests_inactive() {
+  local d state names
+  names=$(virsh list --all --name) || die "cannot enumerate domains; isolation retained"
+  for d in $NABLA_LAB_DOMAINS; do
+    if grep -Fxq -- "$d" <<<"$names"; then
+      state=$(virsh domstate "$d") || die "cannot establish state of $d"
+      [[ $state == "shut off" ]] || die "$d is not confirmed shut off; overlays retained"
+    fi
+  done
+}
+
+# Stop and undefine only the declared guests. Check absence independently
+# before touching disks, network or firewall, even when a command returns 0.
+halt_guests() {
+  local d state
+  for d in $NABLA_LAB_DOMAINS; do
+    if domain_exists "$d"; then
+      state=$(virsh domstate "$d") || die "cannot establish state of $d"
+      if [[ $state != "shut off" ]]; then
+        virsh destroy "$d" || die "cannot stop $d; isolation retained"
+      fi
+      if domain_exists "$d"; then
+        [[ $(virsh domstate "$d") == "shut off" ]] ||
+          die "$d is not confirmed shut off; isolation retained"
+        virsh undefine "$d" "$@" || die "cannot undefine $d; isolation retained"
+      fi
+    fi
+  done
+  for d in $NABLA_LAB_DOMAINS; do
+    if domain_exists "$d"; then
+      die "$d still defined; isolation retained"
+    fi
+  done
+  echo "lab guests absent; overlays and isolation retained"
+}
+
+
 
 preflight() {
   local avail need cpus load disk
@@ -51,9 +104,7 @@ check_xml() {
 
 restore() {
   local d
-  for d in $NABLA_LAB_DOMAINS; do
-    [[ $(virsh domstate "$d" 2>/dev/null) != running ]] || die "$d is running: nabla-lab stop first"
-  done
+  assert_guests_inactive
   for d in $NABLA_LAB_DOMAINS; do
     rm -f "$NABLA_LAB_DIR/run/$d.qcow2"
     qemu-img create -q -f qcow2 -F qcow2 -b "$NABLA_LAB_DIR/base/$d.qcow2" "$NABLA_LAB_DIR/run/$d.qcow2"
@@ -65,6 +116,7 @@ start() {
   local d
   preflight
   check_xml
+  assert_guests_inactive
   [[ -c /dev/kvm ]] || die "/dev/kvm missing"
   [[ $(grep -c . "$CONF_DIR/base.sha256" || true) == $(wc -w <<<"$NABLA_LAB_DOMAINS") ]] ||
     die "record every base image SHA-256 (base_sha256) first"
@@ -94,25 +146,45 @@ start() {
 }
 
 stop() {
-  local d
-  for d in $NABLA_LAB_DOMAINS; do
-    virsh destroy "$d" 2>/dev/null || true
-    virsh undefine "$d" >/dev/null 2>&1 || true
-  done
+  halt_guests
   restore
 }
 
 kill_switch() {
-  local d
-  for d in $NABLA_LAB_DOMAINS; do
-    virsh destroy "$d" 2>/dev/null || true
-    virsh undefine --snapshots-metadata "$d" 2>/dev/null || true
+  local d active tables family
+  halt_guests --snapshots-metadata
+  if network_exists; then
+    active=$(virsh net-info "$NABLA_LAB_NETWORK" | awk '/^Active:/ {print $2}') ||
+      die "cannot establish network state; isolation retained"
+    case "$active" in
+      yes) virsh net-destroy "$NABLA_LAB_NETWORK" || die "cannot stop network; isolation retained" ;;
+      no) ;;
+      *) die "unknown network state; isolation retained" ;;
+    esac
+    if network_exists; then
+      active=$(virsh net-info "$NABLA_LAB_NETWORK" | awk '/^Active:/ {print $2}') ||
+        die "cannot establish network state; isolation retained"
+      [[ $active == no ]] || die "network still active; isolation retained"
+      virsh net-undefine "$NABLA_LAB_NETWORK" || die "cannot undefine network; isolation retained"
+    fi
+  fi
+  if network_exists; then
+    die "network still defined; isolation retained"
+  fi
+  # Only after confirmed absence of guests and network may isolation be removed.
+  tables=$(nft list tables) || die "cannot enumerate firewall tables"
+  for family in bridge inet; do
+    if grep -Fxq "table $family nabla_lab" <<<"$tables"; then
+      nft delete table "$family" nabla_lab || die "cannot remove lab firewall table"
+    fi
   done
-  virsh net-destroy "$NABLA_LAB_NETWORK" 2>/dev/null || true
-  virsh net-undefine "$NABLA_LAB_NETWORK" 2>/dev/null || true
-  rm -f "$NABLA_LAB_DIR"/run/*.qcow2
-  nft delete table bridge nabla_lab 2>/dev/null || true
-  nft delete table inet nabla_lab 2>/dev/null || true
+  tables=$(nft list tables) || die "cannot verify firewall cleanup"
+  if grep -Eq '^table (bridge|inet) nabla_lab$' <<<"$tables"; then
+    die "lab firewall cleanup incomplete"
+  fi
+  for d in $NABLA_LAB_DOMAINS; do
+    rm -f "$NABLA_LAB_DIR/run/$d.qcow2"
+  done
   echo "kill switch done: guests, network, overlays and firewall removed; base images kept"
 }
 
@@ -129,9 +201,10 @@ status() {
 case ${1:-} in
 preflight) preflight ;;
 start) start ;;
+halt) halt_guests ;;
 stop) stop ;;
 restore) restore ;;
 kill) kill_switch ;;
 status) status ;;
-*) die "usage: nabla-lab preflight|start|stop|restore|kill|status" ;;
+*) die "usage: nabla-lab preflight|start|halt|stop|restore|kill|status" ;;
 esac
