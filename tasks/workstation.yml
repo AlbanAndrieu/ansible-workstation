@@ -59,6 +59,7 @@
 
 - name: workstation | Load screenshot tasks
   ansible.builtin.import_tasks: screenshot.yml
+  when: workstation_profile != 'minimal'
 
 - name: workstation | Install synergy QML prerequisites
   ansible.builtin.apt:
@@ -75,12 +76,16 @@
 
 - name: workstation | Load health tasks
   ansible.builtin.import_tasks: health.yml
+  when: workstation_profile != 'minimal'
 - name: workstation | Load printing tasks
   ansible.builtin.import_tasks: printing.yml
+  when: workstation_profile != 'minimal'
 - name: workstation | Load pdf tasks
   ansible.builtin.import_tasks: pdf.yml
+  when: workstation_profile != 'minimal'
 - name: workstation | Load docs tasks
   ansible.builtin.import_tasks: docs.yml
+  when: workstation_profile != 'minimal'
 
 - name: workstation | Install memory utilities (edac-utils)
   ansible.builtin.apt:
@@ -97,13 +102,18 @@
 # Legacy installers remain available only when explicitly requested.
 - name: workstation | Load legacy asdf tasks
   ansible.builtin.import_tasks: asdf.yml
-  when: workstation_legacy_asdf_enabled | bool
+  when:
+    - workstation_profile != 'minimal'
+    - workstation_legacy_asdf_enabled | bool
 - name: workstation | Load desktop tasks
   ansible.builtin.import_tasks: desktop.yml
+  when: workstation_profile != 'minimal'
 - name: workstation | Load time tasks
   ansible.builtin.import_tasks: time.yml
+  when: workstation_profile != 'minimal'
 - name: workstation | Load cast tasks
   ansible.builtin.import_tasks: cast.yml
+  when: workstation_profile != 'minimal'
 
 # =============================================================================
 # 4. STORAGE – disk, recovery, LVM, mount points
@@ -111,9 +121,11 @@
 
 - name: workstation | Load storage_disk tasks
   ansible.builtin.import_tasks: storage_disk.yml
+  when: workstation_profile != 'minimal'
 
 - name: workstation | Load brew tasks
   ansible.builtin.import_tasks: brew.yml
+  when: workstation_profile != 'minimal'
 - name: workstation | Load git tasks
   ansible.builtin.import_tasks: git.yml
 
@@ -123,6 +135,7 @@
 
 - name: workstation | Load build_tools tasks
   ansible.builtin.import_tasks: build_tools.yml
+  when: workstation_profile != 'minimal'
 
 # =============================================================================
 # 6. CLOUD & SHARING – AWS, Samba
@@ -160,14 +173,18 @@
 
 - name: workstation | Load webcam tasks
   ansible.builtin.import_tasks: webcam.yml
+  when: workstation_profile != 'minimal'
 - name: workstation | Load cloud tasks
   ansible.builtin.import_tasks: cloud.yml
+  when: workstation_profile != 'minimal'
 - name: workstation | Load security tasks
   ansible.builtin.import_tasks: security.yml
 - name: workstation | Load pidgin tasks
   ansible.builtin.import_tasks: pidgin.yml
+  when: workstation_profile != 'minimal'
 - name: workstation | Load zoom tasks
   ansible.builtin.import_tasks: zoom.yml
+  when: workstation_profile != 'minimal'
 
 # =============================================================================
 # 8. DEVELOPMENT – Node.js, Python, dev tools, AI tools, C++, PHP
@@ -175,17 +192,22 @@
 
 - name: workstation | Load perf tasks
   ansible.builtin.import_tasks: perf.yml
+  when: workstation_profile != 'minimal'
 - name: workstation | Load mail tasks
   ansible.builtin.import_tasks: mail.yml
+  when: workstation_profile != 'minimal'
 
 - name: workstation | Load nodejs tasks
   ansible.builtin.import_tasks: nodejs.yml
+  when: workstation_profile != 'minimal'
 
 - name: workstation | Load mount tasks
   ansible.builtin.import_tasks: mount.yml
+  when: workstation_profile != 'minimal'
 
 - name: workstation | Load laptop tasks
   ansible.builtin.import_tasks: laptop.yml
+  when: workstation_profile != 'minimal'
 
 - name: workstation | Install cleaning tools (bleachbit)
   ansible.builtin.apt:
@@ -201,6 +223,7 @@
 
 - name: workstation | Load apache tasks
   ansible.builtin.import_tasks: apache.yml
+  when: workstation_profile != 'minimal'
 
 - name: workstation | Install WebDAV tools (Nextcloud)
   ansible.builtin.apt:
@@ -215,10 +238,12 @@
   when: workstation_legacy_python_enabled | bool
 - name: workstation | Load plank tasks
   ansible.builtin.import_tasks: plank.yml
+  when: workstation_profile != 'minimal'
 - name: workstation | Load container tasks
   ansible.builtin.import_tasks: container.yml
 - name: workstation | Load studio tasks
   ansible.builtin.import_tasks: studio.yml
+  when: workstation_profile != 'minimal'
 
 # =============================================================================
 # 10. APPS & RUNTIME REQUIREMENTS – fonts, Eclipse, Wine, X11, shellcheck
@@ -268,8 +293,10 @@
   ansible.builtin.import_tasks: system_tuning.yml
 - name: workstation | Load screensaver tasks
   ansible.builtin.import_tasks: screensaver.yml
+  when: workstation_profile != 'minimal'
 - name: workstation | Load system_remove tasks
   ansible.builtin.import_tasks: system_remove.yml
+  when: workstation_profile != 'minimal'
 
 # =============================================================================
 # 12. NETWORK, BACKUP, MOBILE & MISC
@@ -277,36 +304,50 @@
 
 - name: workstation | Load vpn tasks
   ansible.builtin.import_tasks: vpn.yml
+  when: workstation_profile != 'minimal'
 - name: workstation | Load network tasks
   ansible.builtin.import_tasks: network.yml
 - name: workstation | Load backup tasks
   ansible.builtin.import_tasks: backup.yml
 - name: workstation | Load fun tasks
   ansible.builtin.import_tasks: fun.yml
+  when: workstation_profile != 'minimal'
 - name: workstation | Load variety tasks
   ansible.builtin.import_tasks: variety.yml
+  when: workstation_profile != 'minimal'
 - name: workstation | Load mobile tasks
   ansible.builtin.import_tasks: mobile.yml
+  when: workstation_profile != 'minimal'
 - name: workstation | Load cpp tasks
   ansible.builtin.import_tasks: cpp.yml
+  when: workstation_profile != 'minimal'
 - name: workstation | Load gnome tasks
   ansible.builtin.import_tasks: gnome.yml
+  when: workstation_profile != 'minimal'
 - name: workstation | Load qt tasks
   ansible.builtin.import_tasks: qt.yml
+  when: workstation_profile != 'minimal'
 - name: workstation | Load gaming tasks
   ansible.builtin.import_tasks: gaming.yml
+  when: workstation_profile != 'minimal'
 - name: workstation | Load dev tasks
   ansible.builtin.import_tasks: dev.yml
+  when: workstation_profile != 'minimal'
 - name: workstation | Load ai_tools tasks
   ansible.builtin.import_tasks: ai_tools.yml
+  when: workstation_profile != 'minimal'
 - name: workstation | Load debug tasks
   ansible.builtin.import_tasks: debug.yml
+  when: workstation_profile != 'minimal'
 - name: workstation | Load optimization tasks
   ansible.builtin.import_tasks: optimization.yml
+  when: workstation_profile != 'minimal'
 - name: workstation | Load php tasks
   ansible.builtin.import_tasks: php.yml
+  when: workstation_profile != 'minimal'
 - name: workstation | Load services tasks
   ansible.builtin.import_tasks: services.yml
+  when: workstation_profile != 'minimal'
 # The legacy YubiKey task bundle has been retired. It mixed package setup
 # with an unsafe unconditional Yubico PPA declaration and a PAM common-auth
 # template overwrite. Hardware and credential operations belong exclusively

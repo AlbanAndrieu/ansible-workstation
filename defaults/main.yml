@@ -1,5 +1,9 @@
 ---
 workstation_enabled: true # Enable module
+# full : toutes les tâches, chacune réglée par son *_enabled (comportement historique).
+# minimal (question 11, accord du 11/12) : sécurité, réseau, réglages système, git, éditeur,
+# Python, conteneurs et sauvegarde seulement ; le reste n'est pas importé.
+workstation_profile: full
 
 # TODO apache_directory : "httpd" #RedHat
 # TODO see apache role
