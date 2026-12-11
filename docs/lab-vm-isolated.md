@@ -116,10 +116,11 @@ Un run :
 ```bash
 sudo nabla-lab preflight   # RAM, charge CPU, disque ; abandon si saturé
 sudo nabla-lab start       # préflight, garde-fous XML, SHA-256, pare-feu, réseau, overlays, VM
+sudo nabla-lab status      # compteurs avant arrêt, à conserver en privé
+sudo nabla-lab halt        # arrêt confirmé ; conserve les overlays et le pare-feu
 sudo env LIBGUESTFS_BACKEND=direct virt-cat --format=qcow2 \
   -a /var/lib/libvirt/nabla-lab/run/nabla-lab-subject.qcow2 /var/log/hp02.log
-sudo nabla-lab status      # état des VM et compteurs du pare-feu
-sudo nabla-lab stop        # arrêt, undefine et restauration du snapshot propre
+sudo nabla-lab restore     # après collecte privée : détruit les overlays du run
 sudo nabla-lab kill        # kill switch : destroy + undefine VM et réseau, overlays et pare-feu retirés
 ```
 
@@ -130,8 +131,8 @@ charge 1 min ≤ 0,75 par CPU, 20 GiB libres. Seuils indicatifs, à recaler sur 
 ## Recette négative HP-02
 
 Lancée automatiquement au premier démarrage du sujet (image du script ci-dessus) ;
-à relire avec `virt-cat --format=qcow2` (le format évite la sonde `qemu-img`,
-bloquée par le verrou du disque en cours d'usage).
+à relire après `halt` avec `virt-cat --format=qcow2` ; ne jamais contourner
+le verrou d’un disque en cours d’usage ni monter un disque invité sur l’hôte.
 
 Contrôle positif d'abord : le DNS du lab doit répondre par une adresse `192.0.2.*`
 (sinon `INCONCLUSIVE`, code 3 : sans résolveur, toutes les sondes échoueraient pour
@@ -160,6 +161,38 @@ Capture `eno1` des runs 1 à 3 : 0 paquet `192.0.2.0/24`, 0 trame des MAC du lab
 0 IPv6 routable (seul du multicast/link-local d'autres appareils du LAN).
 Le préflight a refusé un premier départ (charge 9,9 pour 8 CPU) : deux `tldr --update`
 bloqués depuis 13 h et 2 j 20 h, arrêtés (l'un lancé par `/opt/script/boot-update-user.sh`).
+
+## Durcissement de la fin de run — 11/12/2026
+
+CODED ; TESTED sur copie du blob Bash `9ef47075ce76edabbda634ee79c72091eb2e3c9f`
+avec commandes virsh/nft/qemu-img simulées et répertoire temporaire (15 scénarios).
+Le précédent HP-02 ACCEPTED du 05/12 ne vaut pas réception de cette révision.
+
+- `halt` confirme l’arrêt et l’absence des VM, sans effacer les disques ni
+  retirer le réseau et le pare-feu. Les journaux du guest sont non fiables et
+  potentiellement incomplets après arrêt forcé. Collecte privée après arrêt,
+  sans montage hôte ni copie brute vers Git/Loki.
+- `stop` conserve sa sémantique historique : halt puis restauration destructive
+  des seuls overlays déclarés. `restore` refuse les VM actives, suspendues ou
+  d’état inconnu ; `start` vérifie également cet état avant changement.
+- `kill` refuse de retirer le pare-feu ou les overlays si libvirt échoue ou
+  si une VM ou le réseau reste défini. Échec nftables : code non nul, overlays
+  conservés. Une suppression partielle de tables reste possible après disparition
+  confirmée des VM et du réseau ; ne pas assimiler cette opération à une transaction.
+- Verrou exclusif non bloquant dans /etc/nabla-lab pour les mutations de ce
+  script. Les accès root/virsh directs et une modification externe des règles
+  ne sont pas couverts : aucune opération concurrente hors script autorisée.
+
+Tests locaux ciblés : `bash -n files/nabla-lab.sh`, scénarios simulés arrêt,
+halt, kill, restore paused, neuf échecs libvirt, échec nft et verrou occupé ;
+aucune utilisation de KVM/VM, réseau ou pare-feu réel. Le contrat CI est étendu
+dans `tests/test_lab_vm_contract.py`. Ruff et suite complète non rejoués dans
+l’environnement distant. Réception locale : après revue, réappliquer uniquement
+le rôle lab autorisé, tester les scénarios inoffensifs et répéter HP-02 avec
+observateur indépendant. Aucun déploiement ni activation effectué ici.
+
+HP-06 : ce changement prépare la collecte hors ligne, pas encore l'export.
+HP-10 : proxy sans upstream et détection de marqueurs synthétiques restent ouverts.
 
 ## Limites connues
 
