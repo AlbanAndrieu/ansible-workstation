@@ -194,6 +194,91 @@ observateur indépendant. Aucun déploiement ni activation effectué ici.
 HP-06 : ce changement prépare la collecte hors ligne, pas encore l'export.
 HP-10 : proxy sans upstream et détection de marqueurs synthétiques restent ouverts.
 
+## HP-03 / HP-06 / HP-10 — détecteurs réutilisables, 12/12/2026
+
+CODED ; projection jq TESTED (12 scénarios sur blob exact
+`4bf1d73ce81ec59b83542ad0a042265e1bc9d568`). Recette Suricata NOT_RUN :
+aucun binaire dans l'environnement distant. Aucun service supplémentaire,
+aucun déploiement, aucune activation automatique.
+
+### Mutualisation et responsabilités
+
+| Besoin | Brique open source retenue | Réutilisation / limite |
+| --- | --- | --- |
+| Cycle de vie VM et contrôle réseau | libvirt/QEMU, nftables | Existant ; pas de second orchestrateur |
+| Simulation DNS/HTTP | INetSim, dnsmasq | Images existantes ; aucun upstream |
+| Détection réseau et marqueur | Suricata, EVE JSON | Règles lab dédiées ; pas de nouveau moteur DLP |
+| Projection d'événements | jq | Filtre fixe, pas de parseur ou SIEM maison |
+| Leurres réseau supplémentaires | OpenCanary (BSD-3-Clause) | Option après preuve d'un besoin ; pas de nouveau daemon par défaut |
+| Inspection HTTP(S) | mitmproxy (MIT) | Pilote ultérieur dans VM instrumentation, pas de CA de production ni accès WAN |
+| Transport et supervision | Alloy/OpenTelemetry, Loki | Existants ; seulement un agrégat validé, transfert hors lab |
+
+Privilégier les projets open source reconnus, licences vérifiées, maintenus et
+utilisés dans l'écosystème. Aucune affirmation de part de marché majoritaire
+sans mesure. Pas de fork ni nouvelle dépendance Python. ArtexPot actif n'est
+pas retenu pour cette architecture. Les outils de honeypot spécialisés ne
+sont pas automatiquement substituables à un IDS ou à un proxy.
+
+### Contrat de détection et d'export (premier incrément)
+
+- [synthetic.rules](../files/deception/synthetic.rules) : deux règles Suricata
+  uniquement sujet TEST-NET-1 vers instrumentation TEST-NET-1, URI synthétique
+  et marqueur HTTP clair dans le corps. SIDs locaux 9900401/9900402, rev 1.
+  Aucun vrai secret, aucune tentative d'exfiltration externe. Ne pas ajouter
+  au ruleset de production ; réserver les SIDs après coordination Compose.
+- [eve-summary.jq](../files/deception/eve-summary.jq) : projection offline
+  restrictive EVE → compteurs fixes. Filtre par gid/sid/rev ; refuse entrée
+  vide/malformée et plus de 100000 objets. Aucun champ libre ni identité
+  fournie par le guest n'est exporté. Les erreurs brutes restent privées.
+  Une alerte n'est ni un verdict de blocage ni la preuve d'une fuite.
+  Zéro alerte ne prouve pas l'absence de fuite. Compteurs de records,
+  pas de transactions uniques.
+- Ce format interne v1 est un agrégat de recette, pas le futur contrat
+  d'événements FastAPI/OTLP. L'enveloppe d'identité du run, les révisions V2,
+  l'intégrité, le contrôle d'origine et l'approbation opérateur restent à
+  ajouter avant ingestion. Pas de label Loki par token/run.
+- Analyse PCAP seulement sur captures synthétiques autorisées, par un
+  analyseur de confiance séparé du guest, à la demande ; aucune capture
+  brute transférée au NAS. Limiter la taille du fichier staging (10 MiB
+  initialement), répertoire privé hors Git et sans lien symbolique, utiliser
+  une source figée et quotas RAM/CPU. Le filtre limite les records et non
+  la taille d'un record ; le staging et la limite d'octets restent à
+  automatiser. Ne pas traiter des logs/PCAP d'échantillons réels ici.
+
+### Recette opérateur (après approbation, pas d'apply automatique)
+
+Suricata installé par l'opérateur depuis une source signée et une version
+supportée. Dans l'analyseur isolé, sans interface de capture live, vérifier
+les règles avec `suricata -T -c <config-lab> -S files/deception/synthetic.rules`.
+Utiliser ensuite le mode `-r <capture-synthétique>` avec `-S` et un
+répertoire de logs neuf, configuration EVE activée, aucune sortie distante.
+Exécuter séparément une capture témoin négative (HTTP normal sans marqueur)
+et une capture positive (URI et corps synthétiques) ; attendre les deux SIDs
+uniquement dans la positive. Vérifier le trafic hors lab et le rejeu HP-02
+indépendamment. Ne pas utiliser les règles en IPS.
+
+```bash
+# Analyseur offline, fichier EVE privé déjà validé et borné.
+jq -n -e -f files/deception/eve-summary.jq /path/to/private/eve.json
+# Contrats offline sur clone, sans aucune VM ni réseau :
+python3 -m unittest discover -s tests -p test_deception_evidence_contract.py -v
+```
+
+Pas de transmission automatique. Le proxy/DLP HTTP(S) reste NOT_RUN :
+mitmproxy en mode isolé avec réponse locale sans upstream et
+`connection_strategy=lazy` à étudier, pare-feu indépendant obligatoire ;
+ne pas désactiver la validation TLS et ne pas importer de CA sur l'hôte.
+Les marqueurs HTTP clairs ne couvrent pas les tunnels chiffrés ou autres
+protocoles. Le prochain lot doit couvrir provenance/run ID, quota d'entrée
+et preuve de non-fuite, avant l'adaptateur Alloy/OTLP.
+
+Références : [Suricata EVE](https://docs.suricata.io/en/suricata-8.0.2/output/eve/eve-json-format.html),
+[règles HTTP](https://docs.suricata.io/en/suricata-8.0.0/rules/http-keywords.html),
+[jq](https://jqlang.org/), [OpenCanary](https://github.com/thinkst/opencanary),
+[mitmproxy](https://github.com/mitmproxy/mitmproxy),
+[Alloy](https://grafana.com/docs/alloy/latest/introduction/),
+[Loki](https://grafana.com/docs/loki/latest/).
+
 ## Limites connues
 
 - **br_netfilter** (chargé par Docker) fait passer le trafic ponté par
@@ -202,6 +287,7 @@ HP-10 : proxy sans upstream et détection de marqueurs synthétiques restent ouv
   plutôt que d'ouvrir autre chose.
 - La recette depuis l'invité est une vue partielle (UDP sans réponse indistinguable
   d'un blocage) : les compteurs hyperviseur font foi.
-- Pas encore livrés : proxy Squid/mitmproxy et DLP sur marqueurs (reste de HP-10),
-  Zeek/Suricata EVE hors ligne sur le pont, export d'événements expurgés par
-  collecteur indépendant (HP-06). Aucun flux du lab vers les SI.
+- Reste à réceptionner : signatures Suricata sur capture synthétique et
+  preuve indépendante ; reste à livrer : proxy mitmproxy/DLP (HP-10),
+  provenance, staging borné et export validé vers le SI (HP-06).
+  Aucun flux du lab vers les SI.
