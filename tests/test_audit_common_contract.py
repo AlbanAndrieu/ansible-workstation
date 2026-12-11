@@ -107,6 +107,12 @@ class RunFixed(unittest.TestCase):
         self.assertEqual(opts["env"], COMMON.FIXED_ENV)
         self.assertNotIn("HOME", opts["env"])
 
+    def test_explicit_bounded_input_keeps_fixed_environment(self):
+        result, calls = self.run_with(completed(stdout="ok"), input_text="fixture")
+        self.assertEqual(result, ("ok", "ok"))
+        self.assertEqual(calls[0][1]["input"], "fixture")
+        self.assertEqual(calls[0][1]["env"], COMMON.FIXED_ENV)
+
     def test_inherited_environment_only_when_requested(self):
         _, calls = self.run_with(completed(stdout="x"), env=None)
         self.assertIsNone(calls[0][1]["env"])
