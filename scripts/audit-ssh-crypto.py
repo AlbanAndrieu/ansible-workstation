@@ -20,12 +20,22 @@ ROW = re.compile(r"^(\d+) (SHA256:[A-Za-z0-9+/]+) .* \(([A-Za-z0-9-]+)\)$")
 def classify(kind: str, bits: int) -> tuple[str, str]:
     """RSA key quality is separate from negotiation of RSA/SHA-1 signatures."""
     if kind in {"RSA", "RSA-CERT"}:
-        return ("WEAK" if bits < 2048 else "BELOW_TARGET" if bits < 3072 else "MODERN",
-                "CLASSICAL_MIGRATION")
+        return (
+            "WEAK" if bits < 2048 else "BELOW_TARGET" if bits < 3072 else "MODERN",
+            "CLASSICAL_MIGRATION",
+        )
     if kind in {"DSA", "DSA-CERT"}:
         return "WEAK", "CLASSICAL_MIGRATION"
-    if kind in {"ED25519", "ECDSA", "ED25519-SK", "ECDSA-SK",
-                "ED25519-CERT", "ECDSA-CERT", "ED25519-SK-CERT", "ECDSA-SK-CERT"}:
+    if kind in {
+        "ED25519",
+        "ECDSA",
+        "ED25519-SK",
+        "ECDSA-SK",
+        "ED25519-CERT",
+        "ECDSA-CERT",
+        "ED25519-SK-CERT",
+        "ECDSA-SK-CERT",
+    }:
         return "MODERN", "CLASSICAL_MIGRATION"
     # New key formats require review; don't assume PQ safety from a name.
     return "UNKNOWN", "UNKNOWN"
@@ -33,20 +43,30 @@ def classify(kind: str, bits: int) -> tuple[str, str]:
 
 def inspect_file(path: Path, scope: str, fingerprints: bool = False) -> list[dict]:
     # Refuse symlinks, non-regular files and oversized inputs before opening.
-    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as file:
+    with os.fdopen(
+        os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK),
+        "rb",
+    ) as file:
         info = os.fstat(file.fileno())
         if not stat.S_ISREG(info.st_mode) or info.st_size > MAX_FILE:
             raise ValueError("invalid public file")
         data = file.read(MAX_FILE + 1)
     if len(data) > MAX_FILE or b"PRIVATE KEY" in data:
         raise ValueError("invalid public file")
-    lines = [line for line in data.splitlines() if line.strip() and not line.lstrip().startswith(b"#")]
+    lines = [
+        line
+        for line in data.splitlines()
+        if line.strip() and not line.lstrip().startswith(b"#")
+    ]
     if not lines:
         return []
     # ssh-keygen consumes only the public-key material provided via stdin.
     result = subprocess.run(
         ["/usr/bin/ssh-keygen", "-lf", "/dev/stdin", "-E", "sha256"],
-        input=b"\n".join(lines) + b"\n", capture_output=True, timeout=5, check=False,
+        input=b"\n".join(lines) + b"\n",
+        capture_output=True,
+        timeout=5,
+        check=False,
         env={"PATH": "/usr/bin:/bin", "LC_ALL": "C"},
     )
     if result.returncode or len(result.stdout) > MAX_FILE:
@@ -59,8 +79,13 @@ def inspect_file(path: Path, scope: str, fingerprints: bool = False) -> list[dic
         size, fingerprint, kind = match.groups()
         bits = int(size)
         classical, pqc = classify(kind, bits)
-        row = {"scope": scope, "algorithm": kind, "bits": bits,
-               "classical": classical, "pqc_signature": pqc}
+        row = {
+            "scope": scope,
+            "algorithm": kind,
+            "bits": bits,
+            "classical": classical,
+            "pqc_signature": pqc,
+        }
         if fingerprints:
             row["fingerprint"] = fingerprint
         rows.append(row)
@@ -82,7 +107,11 @@ def inventory(home: Path, host_dir: Path, fingerprints: bool = False) -> dict:
         try:
             files = sorted(directory.glob(pattern))
             if scope == "user_authorized":
-                files = [file for file in files if file.name in {"authorized_keys", "authorized_keys2"}]
+                files = [
+                    file
+                    for file in files
+                    if file.name in {"authorized_keys", "authorized_keys2"}
+                ]
             if len(files) > MAX_FILES:
                 errors += 1
                 continue
@@ -94,21 +123,37 @@ def inventory(home: Path, host_dir: Path, fingerprints: bool = False) -> dict:
         except OSError:
             errors += 1
     counts = dict(Counter(row["classical"] for row in entries))
-    return {"schema": "nabla.ssh-public-inventory.v1", "scope": "current-user-and-host-public-files",
-            "status": "INCOMPLETE" if errors or not entries else "OBSERVED_NOT_CERTIFIED",
-            "errors": errors, "counts": counts, "keys": entries,
-            "negotiation_verified": False, "authorization_verified": False}
+    return {
+        "schema": "nabla.ssh-public-inventory.v1",
+        "scope": "current-user-and-host-public-files",
+        "status": "INCOMPLETE" if errors or not entries else "OBSERVED_NOT_CERTIFIED",
+        "errors": errors,
+        "counts": counts,
+        "keys": entries,
+        "negotiation_verified": False,
+        "authorization_verified": False,
+    }
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--include-fingerprints", action="store_true", help="Private local report only")
-    parser.add_argument("--strict", action="store_true", help="Fail below the local baseline or on missing evidence")
+    parser.add_argument(
+        "--include-fingerprints",
+        action="store_true",
+        help="Private local report only",
+    )
+    parser.add_argument(
+        "--strict",
+        action="store_true",
+        help="Fail below the local baseline or on missing evidence",
+    )
     args = parser.parse_args()
     report = inventory(Path.home(), Path("/etc/ssh"), args.include_fingerprints)
     print(json.dumps(report, indent=2))
-    if args.strict and (report["status"] == "INCOMPLETE" or
-                        any(kind != "MODERN" for kind in report["counts"])):
+    if args.strict and (
+        report["status"] == "INCOMPLETE"
+        or any(kind != "MODERN" for kind in report["counts"])
+    ):
         return 2
     return 0
 
