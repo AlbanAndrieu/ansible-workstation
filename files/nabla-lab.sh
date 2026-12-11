@@ -55,7 +55,8 @@ halt_guests() {
         virsh destroy "$d" || die "cannot stop $d; isolation retained"
       fi
       if domain_exists "$d"; then
-        [[ $(virsh domstate "$d") == "shut off" ]] ||
+        state=$(virsh domstate "$d") || die "cannot establish state of $d"
+        [[ $state == "shut off" ]] ||
           die "$d is not confirmed shut off; isolation retained"
         virsh undefine "$d" "$@" || die "cannot undefine $d; isolation retained"
       fi
@@ -68,8 +69,6 @@ halt_guests() {
   done
   echo "lab guests absent; overlays and isolation retained"
 }
-
-
 
 preflight() {
   local avail need cpus load disk
@@ -197,6 +196,17 @@ status() {
   nft list table bridge nabla_lab 2>/dev/null || echo "firewall: not loaded"
   nft list table inet nabla_lab 2>/dev/null || true
 }
+
+# Serialize only lifecycle mutations from this script. Direct libvirt/root
+# operations remain outside this lock and must not run concurrently.
+case ${1:-} in
+start|halt|stop|restore|kill)
+  [[ ! -L "$CONF_DIR/lifecycle.lock" ]] || die "invalid lifecycle lock"
+  (umask 077; : >>"$CONF_DIR/lifecycle.lock")
+  exec 9>>"$CONF_DIR/lifecycle.lock"
+  flock -n 9 || die "another lab lifecycle operation is in progress"
+  ;;
+esac
 
 case ${1:-} in
 preflight) preflight ;;
