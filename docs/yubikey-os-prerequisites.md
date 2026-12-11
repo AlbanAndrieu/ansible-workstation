@@ -32,20 +32,20 @@ aucune suppression ne restaure un `/etc/pam.d` précédemment modifié.**
 
 ## Code réellement réutilisable de nabla-compose
 
-| Source existante dans Compose | Élément utile | Destination/owner |
+| Source (nabla-yubikey depuis le cutover du 01/11, [nabla-compose#317](https://github.com/AlbanAndrieu/nabla-compose/pull/317)) | Élément utile | Destination/owner |
 | --- | --- | --- |
-| [`bootstrap-yubikey-manager.sh`](https://github.com/AlbanAndrieu/nabla-compose/blob/master/scripts/workstation/bootstrap-yubikey-manager.sh) | Liste APT Ubuntu : `yubikey-manager pcscd libu2f-udev libpcsclite-dev pkg-config` ; vérification de `/usr/bin/ykman` | Dépendances APT gérées ici ; contrôles CLI spécifiques conservés dans Compose |
-| [`inspect-yubikey-dependencies-readonly.py`](https://github.com/AlbanAndrieu/nabla-compose/blob/master/scripts/workstation/inspect-yubikey-dependencies-readonly.py) | Existence de `pcscd` / `scdaemon`, état agent GPG/SSH, outillage de restauration ; sortie expurgée | Diagnostic avancé toujours dans Compose, pas de seconde copie |
-| [`docs/workstation-yubikey-full-capabilities.md`](https://github.com/AlbanAndrieu/nabla-compose/blob/master/docs/workstation-yubikey-full-capabilities.md) | PIV / OTP / FIDO2 / OpenPGP / SSH-sk / KeePassXC / age, chacun avec des gates de sécurité | Contrats d'usage et matériel restent dans Compose |
-| [ADR-WKS-001](https://github.com/AlbanAndrieu/nabla-compose/blob/master/docs/adr/adr-workstation-option-a.md) | Séparation « Ubuntu OS chez Ansible ; matériels YubiKey et escrow chez Compose » | Conserve l'Option A acceptée |
+| [`bootstrap-yubikey-manager.sh`](https://github.com/AlbanAndrieu/nabla-yubikey/blob/master/scripts/workstation/bootstrap-yubikey-manager.sh) | Liste APT Ubuntu : `yubikey-manager pcscd libu2f-udev libpcsclite-dev pkg-config` ; vérification de `/usr/bin/ykman` | Dépendances APT gérées ici ; contrôles CLI spécifiques dans nabla-yubikey |
+| [`inspect-yubikey-dependencies-readonly.py`](https://github.com/AlbanAndrieu/nabla-yubikey/blob/master/scripts/workstation/inspect-yubikey-dependencies-readonly.py) | Existence de `pcscd` / `scdaemon`, état agent GPG/SSH, outillage de restauration ; sortie expurgée | Diagnostic avancé dans nabla-yubikey (`just dependencies-readonly`), pas de seconde copie |
+| [`docs/workstation-yubikey-full-capabilities.md`](https://github.com/AlbanAndrieu/nabla-yubikey/blob/master/docs/workstation-yubikey-full-capabilities.md) | PIV / OTP / FIDO2 / OpenPGP / SSH-sk / KeePassXC / age, chacun avec des gates de sécurité | Contrats d'usage et matériel dans nabla-yubikey |
+| [ADR-WKS-001](https://github.com/AlbanAndrieu/nabla-compose/blob/master/docs/adr/adr-workstation-option-a.md) | Séparation « Ubuntu OS chez Ansible ; matériels YubiKey et escrow chez Compose » | Conserve l'Option A acceptée ; depuis le 01/11, matériel YubiKey dans nabla-yubikey, serveur d'escrow toujours dans Compose |
 
-**Incohérence en amont à corriger dans Compose, sans imposer une version
+**Incohérence en amont à corriger dans nabla-yubikey (toujours présente le 11/12), sans imposer une version
 arbitraire :** son bootstrap affiche « Ubuntu Resolute fournit `ykman
 5.9.2` » mais définit `NABLA_YKMAN_VERSION:-5.8.0`. Un paquet APT
 légitime pourrait donc échouer au `--check` malgré une installation
 correcte. Ce playbook ne vérifie que la présence du paquet et son
 candidat dans les sources Ubuntu **déjà configurées**. Il ne modifie pas
-la version imposée par Compose et ne télécharge pas de binaire Python.
+la version imposée par nabla-yubikey et ne télécharge pas de binaire Python.
 
 ## Paquets Ubuntu contrôlés
 
@@ -152,7 +152,7 @@ Ne pas utiliser de `--tags` pour contourner des contrôles.
 ## Contrôles après une installation séparément autorisée
 
 - Refaire `mise run yubikey-os-audit` ; vérifier les paquets installés.
-- Utiliser dans **Compose** `bootstrap-yubikey-manager.sh --check`
+- Utiliser dans **nabla-yubikey** `bootstrap-yubikey-manager.sh --check`
   après correction ou paramétrage cohérent de la version, puis
   `just yubikey-dependencies-readonly` pour vérifier les processus et
   composants utilisateurs.
