@@ -34,13 +34,16 @@ DENIED_MARKERS = (
 PUBLIC_STATUSES = ("ok", "missing", "timed_out", "access_denied")
 
 
-def run_fixed(argv, *, timeout, max_bytes, env=FIXED_ENV, executor=None):
+def run_fixed(
+    argv, *, timeout, max_bytes, env=FIXED_ENV, executor=None, input_text=""
+):
     """Run one fixed command; return ``(status, stdout)``.
 
     status is ok, missing, timed_out, access_denied, failed (non-zero exit),
     oversize or error. stdout is returned only with ok: stderr and partial or
     oversized output never leave this function. ``env=None`` inherits the
     caller environment, for user-session tools such as ``systemctl --user``.
+    Callers may provide already bounded text via input_text; default is empty.
     """
     if Path(argv[0]).is_absolute() and not Path(argv[0]).is_file():
         return "missing", ""
@@ -49,7 +52,7 @@ def run_fixed(argv, *, timeout, max_bytes, env=FIXED_ENV, executor=None):
     try:
         result = executor(
             argv,
-            input="",
+            input=input_text,
             capture_output=True,
             text=True,
             check=False,
