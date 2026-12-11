@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import fcntl
 import os
 from pathlib import Path
 import re
@@ -172,7 +173,7 @@ class LabScriptsTests(unittest.TestCase):
         self.assertIn("CPU", self.preflight(64 * 1024 * 1024, "9999", 0).stderr)
         self.assertIn("disk", self.preflight(64 * 1024 * 1024, "0.00", 10**9).stderr)
 
-    def teardown_fixture(self, action, failure="", state="running"):
+    def teardown_fixture(self, action, failure="", state="running", locked=False):
         self.preflight(64 * 1024 * 1024, "0.00", 0)
         bin_dir = self.dir / "stopbin"
         bin_dir.mkdir()
@@ -181,10 +182,9 @@ class LabScriptsTests(unittest.TestCase):
         for guest in guests:
             (self.dir / guest).write_text(state)
             (self.dir / "run" / f"{guest}.qcow2").write_text("evidence")
+        (self.dir / "run" / "unrelated.qcow2").write_text("keep")
         (self.dir / "network").write_text("yes")
-        (self.dir / "tables").write_text(
-            "table bridge nabla_lab\ntable inet nabla_lab\n"
-        )
+        (self.dir / "tables").write_text("table bridge nabla_lab\ntable inet nabla_lab\n")
         (bin_dir / "virsh").write_text(
             """#!/bin/sh
 shift 2
@@ -235,18 +235,22 @@ esac
         )
         for stub in bin_dir.iterdir():
             stub.chmod(0o755)
-        result = subprocess.run(
-            ["bash", str(LIFECYCLE), action],
-            env={
-                "PATH": f"{bin_dir}:/usr/bin:/bin",
-                "NABLA_LAB_CONF_DIR": str(self.dir),
-                "FIXTURE": str(self.dir),
-                "FAILURE": failure,
-            },
-            capture_output=True,
-            text=True,
-            timeout=10,
-        )
+        with (self.dir / "lifecycle.lock").open("a") as lock:
+            if locked:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            result = subprocess.run(
+                ["bash", str(LIFECYCLE), action],
+                env={
+                    "PATH": f"{bin_dir}:/usr/bin:/bin",
+                    "NABLA_LAB_CONF_DIR": str(self.dir),
+                    "FIXTURE": str(self.dir),
+                    "FAILURE": failure,
+                },
+                capture_output=True,
+                text=True,
+                timeout=10,
+            )
+        self.assertEqual((self.dir / "run" / "unrelated.qcow2").read_text(), "keep")
         calls_path = self.dir / "calls"
         calls = calls_path.read_text() if calls_path.exists() else ""
         return result, calls
@@ -264,9 +268,9 @@ esac
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertNotIn("qemu-img", calls)
         self.assertNotIn("nft delete", calls)
-        for overlay in (self.dir / "run").glob("*.qcow2"):
+        for overlay in (self.dir / "run").glob("nabla-lab-*.qcow2"):
             self.assertEqual(overlay.read_text(), "evidence")
-        self.assertEqual(len(list((self.dir / "run").glob("*.qcow2"))), 2)
+        self.assertEqual(len(list((self.dir / "run").glob("nabla-lab-*.qcow2"))), 2)
 
     def test_kill_refuses_failed_domain_or_network_teardown(self):
         for failure in (
@@ -291,7 +295,7 @@ esac
                         self.assertNotIn("nft delete", calls)
                         self.assertNotIn("qemu-img", calls)
                         self.assertEqual(
-                            len(list((self.dir / "run").glob("*.qcow2"))), 2
+                            len(list((self.dir / "run").glob("nabla-lab-*.qcow2"))), 2
                         )
                     finally:
                         self.dir = original
@@ -300,21 +304,30 @@ esac
         result, calls = self.teardown_fixture("restore", state="paused")
         self.assertNotEqual(result.returncode, 0)
         self.assertNotIn("qemu-img", calls)
-        self.assertEqual(len(list((self.dir / "run").glob("*.qcow2"))), 2)
+        self.assertEqual(len(list((self.dir / "run").glob("nabla-lab-*.qcow2"))), 2)
 
     def test_kill_removes_only_declared_overlays_after_isolation(self):
         # Cleanup must not broaden to an arbitrary overlay glob.
         result, calls = self.teardown_fixture("kill")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertLess(calls.index("net-undefine"), calls.index("nft delete"))
-        self.assertFalse(list((self.dir / "run").glob("*.qcow2")))
+        self.assertFalse(list((self.dir / "run").glob("nabla-lab-*.qcow2")))
         self.assertNotIn("run/*.qcow2", LIFECYCLE.read_text())
 
     def test_firewall_cleanup_failure_preserves_evidence(self):
         result, calls = self.teardown_fixture("kill", "nft-delete")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("nft delete", calls)
-        self.assertEqual(len(list((self.dir / "run").glob("*.qcow2"))), 2)
+        self.assertEqual(len(list((self.dir / "run").glob("nabla-lab-*.qcow2"))), 2)
+
+    def test_lifecycle_lock_blocks_concurrent_mutations(self):
+        result, calls = self.teardown_fixture("kill", locked=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("another lab lifecycle operation", result.stderr)
+        self.assertEqual(calls, "")
+        self.assertEqual(
+            len(list((self.dir / "run").glob("nabla-lab-*.qcow2"))), 2
+        )
 
     def negative(
         self,
