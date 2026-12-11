@@ -83,6 +83,25 @@ localement devra être reconstruite) : opt-in par âge,
 nouveau home et un test de restauration Restic réussi ; la racine est passée
 de 78 % à 41 %.
 
+### Relevé du 11/12/2026
+
+`mise run cleanup-check` (lecture seule) :
+
+| Poste | 22/11 | 11/12 |
+|---|---|---|
+| `/` | 41 % | 43-45 % |
+| `/home` | — | **81-82 %** (46 Go libres) |
+| `~/.cache` | 27 Go (pre-commit + uv) | 49 Go |
+| Images Docker récupérables | 60 Go | 71 Go (51 images, 12 actives) |
+| Cache de build Docker | 5 Go | 6,4 Go |
+| Aperçu BleachBit `apply` | 9,3 Go | 14,8 Go |
+
+Le timer `workstation-cleanup.timer` **n'est plus installé** : aucun fichier dans
+`~/.config/systemd/user/`. Les caches de développement ne sont donc plus purgés
+chaque semaine. `mise run audit-drift` le signale désormais (`cleanup_timer`, WARN).
+La réinstallation (`mise run cleanup-timer-install`) est une modification systemd :
+elle reste à la main du propriétaire.
+
 ## Correspondance avec les scripts historiques
 
 | Historique (`nabla/env/linux`) | Désormais |
