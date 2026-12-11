@@ -1,0 +1,4 @@
+# Lab-only rules; do not load into the production Suricata ruleset.
+# Fixed public test markers, not credentials. Reserved documentation network.
+alert http 192.0.2.10 any -> 192.0.2.2 any (msg:"NABLA LAB synthetic URI marker"; flow:established,to_server; http.uri; content:"/nabla-lab/hp03-synthetic"; startswith; endswith; sid:9900401; rev:1;)
+alert http 192.0.2.10 any -> 192.0.2.2 any (msg:"NABLA LAB synthetic body marker"; flow:established,to_server; http.request_body; content:"NABLA-LAB-SYNTHETIC-HP10-V1"; sid:9900402; rev:1;)
