@@ -34,9 +34,7 @@ DENIED_MARKERS = (
 PUBLIC_STATUSES = ("ok", "missing", "timed_out", "access_denied")
 
 
-def run_fixed(
-    argv, *, timeout, max_bytes, env=FIXED_ENV, executor=None, input_text=""
-):
+def run_fixed(argv, *, timeout, max_bytes, env=FIXED_ENV, executor=None, input_text=""):
     """Run one fixed command; return ``(status, stdout)``.
 
     status is ok, missing, timed_out, access_denied, failed (non-zero exit),

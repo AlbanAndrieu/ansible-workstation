@@ -1,4 +1,5 @@
 """Offline contracts for the W15 synthetic-only EVE projection."""
+
 from __future__ import annotations
 
 import json
