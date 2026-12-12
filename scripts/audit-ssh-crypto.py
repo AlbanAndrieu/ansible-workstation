@@ -12,7 +12,8 @@ import re
 import subprocess
 
 _FILE = importlib.util.spec_from_file_location(
-    "audit_file", Path(__file__).with_name("audit_file.py")
+    "audit_file",
+    Path(__file__).with_name("audit_file.py"),
 )
 file_reader = importlib.util.module_from_spec(_FILE)
 _FILE.loader.exec_module(file_reader)

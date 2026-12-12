@@ -185,7 +185,7 @@ class LabScriptsTests(unittest.TestCase):
         (self.dir / "run" / "unrelated.qcow2").write_text("keep")
         (self.dir / "network").write_text("yes")
         (self.dir / "tables").write_text(
-            "table bridge nabla_lab\ntable inet nabla_lab\n"
+            "table bridge nabla_lab\ntable inet nabla_lab\n",
         )
         (bin_dir / "virsh").write_text(
             """#!/bin/sh
@@ -218,7 +218,7 @@ net-undefine)
   rm "$FIXTURE/network" ;;
 *) exit 99 ;;
 esac
-"""
+""",
         )
         (bin_dir / "nft").write_text(
             """#!/bin/sh
@@ -230,10 +230,10 @@ delete)
   sed -i "/^table $3 nabla_lab$/d" "$FIXTURE/tables" ;;
 *) exit 99 ;;
 esac
-"""
+""",
         )
         (bin_dir / "qemu-img").write_text(
-            '#!/bin/sh\necho "qemu-img $*" >> "$FIXTURE/calls"\nexit 0\n'
+            '#!/bin/sh\necho "qemu-img $*" >> "$FIXTURE/calls"\nexit 0\n',
         )
         for stub in bin_dir.iterdir():
             stub.chmod(0o755)
@@ -297,7 +297,8 @@ esac
                         self.assertNotIn("nft delete", calls)
                         self.assertNotIn("qemu-img", calls)
                         self.assertEqual(
-                            len(list((self.dir / "run").glob("nabla-lab-*.qcow2"))), 2
+                            len(list((self.dir / "run").glob("nabla-lab-*.qcow2"))),
+                            2,
                         )
                     finally:
                         self.dir = original

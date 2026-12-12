@@ -12,7 +12,8 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 SPEC = importlib.util.spec_from_file_location(
-    "audit_file", ROOT / "scripts/audit_file.py"
+    "audit_file",
+    ROOT / "scripts/audit_file.py",
 )
 READER = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(READER)
@@ -25,7 +26,8 @@ class BoundedFileTests(unittest.TestCase):
             path.write_bytes(b"fixture")
             path.chmod(0o600)
             self.assertEqual(
-                READER.read_bounded(path, max_bytes=7, private=True), b"fixture"
+                READER.read_bounded(path, max_bytes=7, private=True),
+                b"fixture",
             )
             with self.assertRaises(ValueError):
                 READER.read_bounded(path, max_bytes=6)
@@ -55,8 +57,8 @@ class EvidenceCommandTests(unittest.TestCase):
                         "event_type": "alert",
                         "alert": {"gid": 1, "rev": 1, "signature_id": 9900401},
                         "payload": "PRIVATE",
-                    }
-                )
+                    },
+                ),
             )
             path.chmod(0o600)
 

@@ -156,9 +156,9 @@ kill_switch() {
     active=$(virsh net-info "$NABLA_LAB_NETWORK" | awk '/^Active:/ {print $2}') ||
       die "cannot establish network state; isolation retained"
     case "$active" in
-      yes) virsh net-destroy "$NABLA_LAB_NETWORK" || die "cannot stop network; isolation retained" ;;
-      no) ;;
-      *) die "unknown network state; isolation retained" ;;
+    yes) virsh net-destroy "$NABLA_LAB_NETWORK" || die "cannot stop network; isolation retained" ;;
+    no) ;;
+    *) die "unknown network state; isolation retained" ;;
     esac
     if network_exists; then
       active=$(virsh net-info "$NABLA_LAB_NETWORK" | awk '/^Active:/ {print $2}') ||
@@ -200,9 +200,12 @@ status() {
 # Serialize only lifecycle mutations from this script. Direct libvirt/root
 # operations remain outside this lock and must not run concurrently.
 case ${1:-} in
-start|halt|stop|restore|kill)
+start | halt | stop | restore | kill)
   [[ ! -L "$CONF_DIR/lifecycle.lock" ]] || die "invalid lifecycle lock"
-  (umask 077; : >>"$CONF_DIR/lifecycle.lock")
+  (
+    umask 077
+    : >>"$CONF_DIR/lifecycle.lock"
+  )
   exec 9>>"$CONF_DIR/lifecycle.lock"
   flock -n 9 || die "another lab lifecycle operation is in progress"
   ;;
