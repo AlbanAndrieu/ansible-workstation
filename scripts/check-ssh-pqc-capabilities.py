@@ -19,27 +19,40 @@ def audit() -> dict:
     for role, required in REQUIRED.items():
         try:
             result = subprocess.run(
-                ["/usr/bin/ssh", "-Q", role], capture_output=True,
-                text=True, timeout=5, check=False,
+                ["/usr/bin/ssh", "-Q", role],
+                capture_output=True,
+                text=True,
+                timeout=5,
+                check=False,
                 env={"PATH": "/usr/bin:/bin", "LC_ALL": "C"},
             )
             names = result.stdout.splitlines()
-            if (result.returncode or not 1 <= len(names) <= 1024
-                    or any(not TOKEN.fullmatch(name) for name in names)):
+            if (
+                result.returncode
+                or not 1 <= len(names) <= 1024
+                or any(not TOKEN.fullmatch(name) for name in names)
+            ):
                 raise ValueError("invalid capability report")
-            roles[role] = {"status": "OBSERVED_NOT_CERTIFIED",
-                           "algorithms": sorted(set(names)),
-                           "missing_required": sorted(required - set(names))}
+            roles[role] = {
+                "status": "OBSERVED_NOT_CERTIFIED",
+                "algorithms": sorted(set(names)),
+                "missing_required": sorted(required - set(names)),
+            }
         except (OSError, ValueError, UnicodeError, subprocess.TimeoutExpired):
-            roles[role] = {"status": "NOT_VERIFIED", "algorithms": None,
-                           "missing_required": None}
+            roles[role] = {
+                "status": "NOT_VERIFIED",
+                "algorithms": None,
+                "missing_required": None,
+            }
     return {
         "scope": "local-ssh-binary-capabilities",
         "roles": roles,
         "baseline_available": all(
             row["status"] == "OBSERVED_NOT_CERTIFIED" and not row["missing_required"]
-            for row in roles.values()),
-        "effective_config_verified": False, "negotiation_verified": False,
+            for row in roles.values()
+        ),
+        "effective_config_verified": False,
+        "negotiation_verified": False,
     }
 
 
