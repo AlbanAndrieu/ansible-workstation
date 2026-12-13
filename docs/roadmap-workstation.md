@@ -334,3 +334,24 @@ Reste à faire :
 P1, après prérequis OS : utiliser le [contrat commun SARIF / pilote Compose #559](https://github.com/AlbanAndrieu/nabla-compose/pull/559) pour scanner uniquement des clones Git jetables de code autorisé, avec binaire et corpus épinglés/revus; aucune installation automatique, aucun scan de HOME, système, secrets, carte, documents, ni changement OS ou sudo. Garder les gates Ansible et rapports hôte séparés. Fournir preuves source-only et reçu privé au collecteur central; réception avec cas synthétiques vulnérable/corrigé/régression/interruption et garde de confidentialité. L2/L3, installation et recette hôte NOT_RUN.
 
 Cible « Renovate du code source » : [OASIS SARIF 2.1.0 Errata 01](https://docs.oasis-open.org/sarif/sarif/v2.1.0/sarif-v2.1.0.html) et [schéma officiel épinglé](https://github.com/oasis-tcs/sarif-spec/blob/1742a253eb654bf8a4ed7c60eaef7412b2c23553/sarif-2.1/schema/sarif-schema-2.1.0.json) privilégiés pour rapports SAST, baselines et fixes. Réception P1 : fournir scanner et schéma officiels vérifiés dans la sandbox, sans installation implicite; comparer deux commits via `validate`/`baseline` du CLI Compose, vérifier les quatre états (`absent` ≠ résolu). Favoriser les fixes SARIF déterministes, sinon IA locale via la factory; révision, test Ansible négatif, rescan indépendant et Draft avant revue. Ne jamais corriger l'OS/HOME actif. Mesurer couverture, âge et candidats validés via le central; runtime NOT_RUN.
+
+### CRYPTO-03 — accélération SSH/PQC (14/12/2026)
+
+- Le profil candidat moderne retire tous les MAC HMAC-SHA1 côté SSH, sans
+  toucher au protocole OTP YubiKey ni aux signatures RSA-SHA2. Le nouveau
+  profil `files/sshd-pqc-strict.conf` est une **alternative exclusive**,
+  avec ML-KEM hybride en tête, sntrup hybride en compatibilité, AES256-GCM
+  / ChaCha20-Poly1305 et SHA2-ETM. Ne pas cumuler les deux fichiers :
+  OpenSSH retient la première valeur. Ne pas installer ni démarrer sshd
+  sur cette workstation volontairement masquée.
+- `python3 scripts/check-ssh-pqc-capabilities.py` contrôle les capacités
+  du binaire SSH local via ssh -Q, sans réseau ni lecture de secrets.
+  Un résultat positif ne prouve ni le serveur, ni la configuration effective,
+  ni la négociation. Vérifier OpenSSH >= 9.9, les deux noms KEX, `ssh -G`
+  pour les clients (sans Match exec non revu), et sur serveur canari
+  `sshd -t`, `sshd -T -C ...`, ssh-audit, pqcscan et connexion réelle
+  avec KEX hybride imposé. Préserver FIDO2 et une session de secours.
+- Ne pas durcir le système OpenSSL global ni modifier PAM, service ou
+  firewall sans recette. Reprendre inventaire public existant et transmettre
+  les preuves privées vers H13 Compose. CODED ; tests et runtime NOT_RUN
+  sur session API-only. Voir [CRYPTO-03 Compose](https://github.com/AlbanAndrieu/nabla-compose/pull/617).
