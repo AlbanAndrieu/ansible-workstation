@@ -2,7 +2,7 @@
 name: CI
 "on":
   pull_request:
-    types: [ready_for_review, reopened, synchronize]
+    types: [opened, ready_for_review, reopened, synchronize]
     branches: [master]
   push:
     branches: [master]
@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   quality:
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    # Offline contracts run for Draft and Ready PRs.
     name: Offline contracts, Python and YAML lint
     runs-on: ubuntu-24.04
     timeout-minutes: 12

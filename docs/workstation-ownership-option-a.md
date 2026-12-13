@@ -64,6 +64,6 @@ L'opérateur a exécuté le collecteur dotfiles : Ubuntu 26.04.1, noyau 7.0.0-38
 - Audit uniquement par défaut ; ne pas exécuter le playbook historique `workstation.yml` comme collecteur.
 - Pas de `--diff` contenant des secrets, de dump réseau, ni de `sudo tar /etc` automatique.
 - DNS pfSense, UFW/DOCKER-USER, PAM, Secure Boot, SSH, Tailscale et cloudflared : changements **opt-in** après plan, rollback et accès console.
-- `[skip ci]`, tests locaux, PR Draft, pas de rerun Actions et aucun automerge.
+- Tests locaux, PR Draft sans directive globale de skip CI, aucun rerun Actions automatique ni automerge.
 
 Voir [roadmap propre à ce dépôt](roadmap-workstation.md).
