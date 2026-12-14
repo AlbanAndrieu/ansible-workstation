@@ -53,6 +53,14 @@ et cache de build, pip, npm, miniatures). Les caches des navigateurs, éditeurs
 et de Claude restent dans `apply`, manuel, parce que ces applications peuvent
 être ouvertes. Rien n'exige sudo ; `apply-system` reste manuel.
 
+`apply` et `periodic` élaguent aussi le scratch des agents, sur `/workspace`
+(`~/w/<dépôt>-ops`, `OPS_ROOT`) : fichiers de `tmp/` de plus de
+`OPS_RETENTION_DAYS` jours (7 par défaut) et, dans les clones dont l'index git
+n'a pas bougé depuis ce délai, les seuls dossiers régénérables (`.venv`,
+`.tox`, `node_modules`, caches Python, `.direnv`, `.next`, `.turbo`). Un clone
+n'est jamais supprimé (il peut porter des commits non poussés) ; les worktrees
+sont ignorés. `check` affiche les tailles sans rien supprimer.
+
 Pas de doublon avec le démarrage : `boot-update-user.sh` ne purge plus de
 cache (pip, pipenv et brew sont passés dans `periodic`) ; il garde
 `clean_old_folders.py` pour les `workspaceStorage` périmés. `boot-update.sh`
