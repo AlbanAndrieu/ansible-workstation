@@ -1,0 +1,36 @@
+[Unit]
+Description=Nabla synthetic-only HTTP(S) proxy (isolated instrumentation VM)
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/usr/local/share/nabla-lab/mitmproxy-synthetic.py
+
+[Service]
+Type=simple
+DynamicUser=yes
+StateDirectory=nabla-lab-proxy
+StateDirectoryMode=0700
+RuntimeDirectory=nabla-lab-proxy
+RuntimeDirectoryMode=0700
+UMask=0077
+ExecStart=/usr/bin/mitmdump --mode regular --listen-host 192.0.2.2 --listen-port 8080 --set confdir=/run/nabla-lab-proxy --set connection_strategy=lazy --set upstream_cert=false --set rawtcp=false --set http2=false --set http3=false --set websocket=false --set onboarding=false --set body_size_limit=64k --set flow_detail=0 -s /usr/local/share/nabla-lab/mitmproxy-synthetic.py
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX AF_INET
+IPAddressDeny=any
+IPAddressAllow=192.0.2.10/32
+CapabilityBoundingSet=
+RestrictSUIDSGID=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+MemoryMax=512M
+TasksMax=32
+RuntimeMaxSec=30min
+Restart=no
+StandardOutput=null
+StandardError=null
+
+# No [Install] section: manual start in a disposable instrumentation VM only.
