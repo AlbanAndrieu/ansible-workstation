@@ -8,7 +8,14 @@
 set -euo pipefail
 
 WORK=${1:?usage: lab-vm-build-images.sh WORKDIR}
-HP02=$(cd "$(dirname "$0")/.." && pwd)/files/lab-hp02-negative-test.sh
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+HP02="$ROOT/files/lab-hp02-negative-test.sh"
+PROXY=${NABLA_LAB_WITH_MITMPROXY:-NO}
+case "$PROXY" in YES|NO) ;; *) echo "NABLA_LAB_WITH_MITMPROXY must be YES or NO" >&2; exit 2 ;; esac
+guest_pkgs=(inetsim auditd dnsmasq)
+if [[ $PROXY == YES ]]; then
+  guest_pkgs+=(mitmproxy)
+fi
 SRC=ubuntu-26.04-server-cloudimg-amd64.img
 LAB_DNS=192.0.2.2
 export LIBGUESTFS_BACKEND=direct
@@ -42,7 +49,7 @@ EOF
 guest_packages() { # recursive Depends of the guest packages, real packages only
   local p
   apt-cache depends --recurse --no-recommends --no-suggests --no-conflicts --no-breaks \
-    --no-replaces --no-enhances inetsim auditd dnsmasq | grep -E '^[a-z0-9]' | sort -u |
+    --no-replaces --no-enhances "${guest_pkgs[@]}" | grep -E '^[a-z0-9]' | sort -u |
     while read -r p; do
       apt-cache show "$p" >/dev/null 2>&1 && echo "$p"
     done
@@ -51,7 +58,7 @@ mkdir -p debs
 (
   cd debs
   mapfile -t pkgs < <(guest_packages)
-  apt-get download "${pkgs[@]}" >/dev/null
+  apt-get download "${guest_pkgs[@]}" "${pkgs[@]}" >/dev/null
   apt-ftparchive packages . >Packages
 )
 
@@ -85,7 +92,7 @@ cp --reflink=auto "$SRC" nabla-lab-subject.qcow2
 virt-customize -a nabla-lab-instrumentation.qcow2 "${common[@]}" \
   --copy-in debs:/tmp \
   --write '/etc/apt/sources.list.d/lab-local.list:deb [trusted=yes] file:/tmp/debs ./' \
-  --run-command "$local_apt update && DEBIAN_FRONTEND=noninteractive $local_apt install -y --no-install-recommends inetsim auditd dnsmasq" \
+  --run-command "$local_apt update && DEBIAN_FRONTEND=noninteractive $local_apt install -y --no-install-recommends ${guest_pkgs[*]}" \
   --run-command 'rm -rf /tmp/debs /etc/apt/sources.list.d/lab-local.list /var/lib/apt/lists/_tmp_debs_*' \
   --upload instr-netplan.yaml:/etc/netplan/01-lab.yaml --chmod 0600:/etc/netplan/01-lab.yaml \
   --run-command "sed -i -E 's/^#?service_bind_address[[:space:]]+[0-9].*/service_bind_address $LAB_DNS/; s/^#?dns_default_ip[[:space:]]+[0-9].*/dns_default_ip $LAB_DNS/; s/^start_service dns\$/#start_service dns/' /etc/inetsim/inetsim.conf" \
@@ -100,6 +107,18 @@ log-queries
   --run-command 'test $(grep -cE "^(service_bind_address|dns_default_ip) " /etc/inetsim/inetsim.conf) -eq 2' \
   --run-command 'grep -qx "#start_service dns" /etc/inetsim/inetsim.conf' \
   --hostname nabla-lab-instrumentation
+
+# Optional pilot only: the unit has no Install section and is never enabled.
+# Install into the guest image, never into the workstation or TrueNAS.
+if [[ $PROXY == YES ]]; then
+  virt-customize -a nabla-lab-instrumentation.qcow2 --no-network \
+    --mkdir /usr/local/share/nabla-lab \
+    --upload "$ROOT/files/deception/mitmproxy-synthetic.py":/usr/local/share/nabla-lab/mitmproxy-synthetic.py \
+    --chmod 0644:/usr/local/share/nabla-lab/mitmproxy-synthetic.py \
+    --upload "$ROOT/files/deception/nabla-lab-proxy.service":/etc/systemd/system/nabla-lab-proxy.service \
+    --chmod 0644:/etc/systemd/system/nabla-lab-proxy.service \
+    --run-command 'test -x /usr/bin/mitmdump && /usr/bin/mitmdump --version'
+fi
 
 # Subject: curl, dig, nc and ping already ship in the Ubuntu cloud image.
 virt-customize -a nabla-lab-subject.qcow2 "${common[@]}" \
