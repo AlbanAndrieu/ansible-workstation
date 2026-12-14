@@ -1,4 +1,5 @@
 """Read-only capability checks; no sshd, LAN or service mutations."""
+
 import importlib.util
 from pathlib import Path
 import subprocess
@@ -19,6 +20,7 @@ class CapabilitiesTest(unittest.TestCase):
             return subprocess.CompletedProcess(
                 command, 0, "\n".join(MODULE.REQUIRED[command[-1]]) + "\n", ""
             )
+
         with patch.object(MODULE.subprocess, "run", side_effect=fake):
             report = MODULE.audit()
         self.assertTrue(report["baseline_available"])
@@ -28,6 +30,7 @@ class CapabilitiesTest(unittest.TestCase):
     def test_missing_and_failed_are_not_success(self):
         def fake(command, **_kwargs):
             return subprocess.CompletedProcess(command, 0, "legacy-only\n", "")
+
         with patch.object(MODULE.subprocess, "run", side_effect=fake):
             self.assertFalse(MODULE.audit()["baseline_available"])
         with patch.object(MODULE.subprocess, "run", side_effect=OSError):

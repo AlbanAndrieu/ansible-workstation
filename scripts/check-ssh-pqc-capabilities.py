@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Check local OpenSSH binary capabilities, not effective config or negotiation."""
+
 from __future__ import annotations
 
 import json
