@@ -339,6 +339,60 @@ class WorkstationCleanupContracts(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertFalse((units / "workstation-cleanup.timer").exists())
 
+    def _ops_tree(self):
+        """Scratch d'agents : un clone inactif, un actif, un worktree, un tmp mixte."""
+        ops = self.home / "w"
+        old = time.time() - 30 * 86400
+        files = {}
+        for name, idle in (("idle", True), ("active", False)):
+            clone = ops / "nabla-ops/clones" / name
+            (clone / ".git").mkdir(parents=True)
+            (clone / ".git/index").write_text("index")
+            for rel in (
+                ".venv/lib/x.py",
+                "app/node_modules/m.js",
+                "src/main.py",
+                ".env.local",
+            ):
+                path = clone / rel
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text("x")
+                files[f"{name}/{rel}"] = path
+            if idle:
+                os.utime(clone / ".git/index", (old, old))
+        worktree = ops / "nabla-ops/clones/worktree"
+        (worktree / ".venv").mkdir(parents=True)
+        (worktree / ".git").write_text("gitdir: elsewhere")
+        files["worktree/.venv"] = worktree / ".venv"
+        tmp = ops / "nabla-ops/tmp"
+        tmp.mkdir(parents=True)
+        for name, age in (("old.log", old), ("fresh.log", None)):
+            (tmp / name).write_text("log")
+            if age:
+                os.utime(tmp / name, (age, age))
+            files[f"tmp/{name}"] = tmp / name
+        return ops, files
+
+    def test_agent_scratch_is_pruned_only_when_idle_and_regenerable(self):
+        ops, files = self._ops_tree()
+        result = self.run_helper("check", OPS_ROOT=str(ops))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertTrue(all(path.exists() for path in files.values()))
+        result = self.run_helper("periodic", OPS_ROOT=str(ops))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        gone = {"idle/.venv/lib/x.py", "idle/app/node_modules/m.js", "tmp/old.log"}
+        for key, path in files.items():
+            with self.subTest(path=key):
+                self.assertEqual(path.exists(), key not in gone)
+        self.assertFalse((ops / "nabla-ops/clones/idle/.venv").exists())
+
+    def test_invalid_ops_retention_is_refused(self):
+        for value in ("0", "-1", "7d", "1;rm"):
+            with self.subTest(value=value):
+                result = self.run_helper("periodic", OPS_RETENTION_DAYS=value)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("OPS_RETENTION_DAYS", result.stderr + result.stdout)
+
     def test_mise_tasks(self):
         with (ROOT / "mise.toml").open("rb") as stream:
             tasks = tomllib.load(stream)["tasks"]

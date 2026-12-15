@@ -11,6 +11,9 @@
 #                   tool prunes only, never browser/editor caches of open apps.
 #   timer-install   install and start the weekly systemd --user timer.
 #   timer-remove    stop and remove it.
+#   apply and periodic also prune the agent scratch under $OPS_ROOT/*-ops:
+#                   tmp files and, in clones idle for OPS_RETENTION_DAYS,
+#                   regenerable dirs (.venv, node_modules...). Never a clone.
 #   apply-system    explicit sudo: apt caches, disabled snap revisions,
 #                   journald size, unused flatpaks, optional motion retention.
 # Never deletes profiles, installed tools (mise), credentials, databases,
@@ -33,6 +36,11 @@ DOCKER_UNUSED_IMAGE_DAYS="${DOCKER_UNUSED_IMAGE_DAYS:-}"
 UNIT_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 MOTION_DIR="${MOTION_DIR:-/workspace/Dropbox/motion}"
 MOTION_RETENTION_DAYS="${MOTION_RETENTION_DAYS:-}"
+# Scratch of the agents (~/w/<repo>-ops/{tmp,clones}), on /workspace: the weekly
+# timer never covered it, and the disk reached 85 % on 13/12/2026.
+OPS_ROOT="${OPS_ROOT:-$HOME/w}"
+OPS_RETENTION_DAYS="${OPS_RETENTION_DAYS:-7}"
+OPS_REGENERABLE=(.venv .tox node_modules .mypy_cache .pytest_cache .ruff_cache .direnv .next .turbo)
 
 # Regenerable caches only. Each id is skipped when this BleachBit lacks it.
 USER_CLEANERS=(
@@ -107,6 +115,8 @@ if [ -n "$MOTION_RETENTION_DAYS" ]; then
   [[ "$MOTION_RETENTION_DAYS" =~ ^[1-9][0-9]*$ ]] ||
     refuse "MOTION_RETENTION_DAYS must be a positive integer"
 fi
+[[ "$OPS_RETENTION_DAYS" =~ ^[1-9][0-9]*$ ]] ||
+  refuse "OPS_RETENTION_DAYS must be a positive integer"
 
 AVAILABLE=""
 load_available() {
@@ -205,6 +215,47 @@ prune_unused_docker_images() {
   # « until » porte sur la date de création de l'image, pas sur son dernier usage.
   echo "--- docker images without a container, created over ${DOCKER_UNUSED_IMAGE_DAYS}d ago"
   docker image prune --all --force --filter "until=$((DOCKER_UNUSED_IMAGE_DAYS * 24))h"
+}
+
+# A clone is idle when its git index (checkout, add, commit) is older than the
+# retention. Worktrees (.git file) are skipped: their state lives elsewhere.
+idle_ops_clones() {
+  local index
+  for index in "$OPS_ROOT"/*-ops/clones/*/.git/index "$OPS_ROOT"/*-ops/clones/*/*/.git/index; do
+    [ -f "$index" ] || continue
+    [ -n "$(find "$index" -mtime -"$OPS_RETENTION_DAYS" -print -quit)" ] ||
+      dirname "$(dirname "$index")"
+  done
+}
+
+prune_ops_workspaces() {
+  local clone dir
+  local -a names=()
+  for dir in "${OPS_REGENERABLE[@]}"; do
+    names+=(-name "$dir" -o)
+  done
+  unset 'names[${#names[@]}-1]'
+  echo "--- agent scratch $OPS_ROOT/*-ops: tmp files and regenerable dirs idle over ${OPS_RETENTION_DAYS}d"
+  for dir in "$OPS_ROOT"/*-ops/tmp; do
+    [ -d "$dir" ] || continue
+    if [ "$ACTION" = check ]; then
+      find "$dir" -xdev -mindepth 1 -type f -mtime +"$OPS_RETENTION_DAYS" -printf '%s\n' |
+        awk -v d="$dir" '{s += $1} END {printf "%s: %d MB of old files\n", d, s / 1048576}'
+    else
+      find "$dir" -xdev -mindepth 1 -type f -mtime +"$OPS_RETENTION_DAYS" -delete
+      find "$dir" -xdev -mindepth 1 -type d -empty -delete
+    fi
+  done
+  while read -r clone; do
+    while read -r dir; do
+      if [ "$ACTION" = check ]; then
+        du -sh -- "$dir" 2>/dev/null || true
+      else
+        # Bounded: a named cache dir of an idle clone, never the clone itself.
+        find "$dir" -xdev -delete
+      fi
+    done < <(find "$clone" -xdev -maxdepth 3 -type d \( "${names[@]}" \) -prune -print)
+  done < <(idle_ops_clones)
 }
 
 install_timer() {
@@ -311,6 +362,7 @@ check)
   report_usage
   check_cleaner_install
   run_user
+  prune_ops_workspaces
   check_system
   ;;
 apply | periodic)
@@ -318,7 +370,9 @@ apply | periodic)
   install -D -m 0644 -- "$CLEANER_SRC" "$CLEANER_DST"
   run_user
   prune_unused_docker_images
+  prune_ops_workspaces
   df -h "$HOME" | tail -n 1
+  if [ -d "$OPS_ROOT/" ]; then df -h "$OPS_ROOT/" | tail -n 1; fi
   ;;
 timer-install)
   have bleachbit || refuse "bleachbit is not installed (tasks/workstation.yml installs it)"
