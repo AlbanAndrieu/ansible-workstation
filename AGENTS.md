@@ -73,9 +73,9 @@ separate owners.
 - Aucune directive globale de skip GitHub Actions dans les commits de branches de PR (y compris les messages de synchronisation hérités des releases) : `[skip ci]`, `[ci skip]`, `[no ci]`, `[skip actions]`, `[actions skip]`, `skip-checks: true`. Utiliser un message de merge explicite et neutre lors d'une synchronisation revue.
 - Les contrôles requis s'exécutent en Draft et Ready ; seuls les jobs facultatifs peuvent être différés par des conditions de workflow. Ne pas changer les rulesets ni utiliser `pull_request_target` pour exécuter le code de la PR. Vérifier les checks du HEAD exact ; pas de faux PASS. Les commits du bot release sur la branche principale sont une exception distincte.
 
-## OpenSpec — périmètre DECEPTION et AISEC
+## OpenSpec — chantiers de la roadmap
 
-Pour un item migré H04/H10/HP/TP/W15/AISEC/A9 concernant ce dépôt, la roadmap
+Pour tout item migré concernant ce dépôt (index dans openspec/README.md), la roadmap
 reste l'index de sélection et des preuves ; les tâches détaillées et leur
 critère de sortie sont dans le changement OpenSpec lié. Lire sa proposition,
 sa conception, sa spec et ses tâches avant tout code ; traiter la première
@@ -84,4 +84,4 @@ réimplémenter une tâche déjà reçue. Exécuter la validation OpenSpec local
 selon [le mode d'emploi](openspec/README.md), puis les gates natives ; si
 le CLI ou un contrôle manque, noter NOT_RUN. Archiver uniquement après
 réception revue et sans fusion automatique. Aucun skill externe ou apply
-implicite. Ce périmètre n'altère pas les autres roadmaps.
+implicite. Les items différés et reçus ne deviennent pas des tâches actives par cette migration.
