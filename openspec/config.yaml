@@ -2,5 +2,8 @@ schema: spec-driven
 context: |
   Toutes les spécifications, décisions, tâches et scénarios sont rédigés en français.
   Conserver les mots-clés structurels OpenSpec requis par le validateur.
-  AGENTS.md et les roadmaps du dépôt restent prioritaires.
+  AGENTS.md et les priorités des roadmaps du dépôt restent prioritaires.
+  Pour H04/H10/W15/AISEC/A9 migrés, les tâches détaillées résident dans changes/*/tasks.md.
+  Les roadmaps conservent les identifiants, dépendances, preuves et liens ; ne pas recopier le backlog.
+  Ne cocher une tâche qu'après sa preuve propre ; jamais déduire ACCEPTED d'une fusion.
   Aucune installation automatique, aucun déploiement ou fusion implicite.

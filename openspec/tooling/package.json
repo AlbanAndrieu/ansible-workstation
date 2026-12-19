@@ -1,0 +1,11 @@
+{
+  "name": "nabla-openspec-tooling",
+  "private": true,
+  "version": "1.0.0",
+  "engines": {
+    "node": ">=22.20.0"
+  },
+  "devDependencies": {
+    "@fission-ai/openspec": "2.4.1"
+  }
+}

@@ -1,5 +1,7 @@
 # Laboratoire isolé H04 : VM sujet et instrumentation (HP-02, HP-10)
 
+Les résidus W15/HP-02/03/06/10/11 et leurs preuves de sortie sont suivis dans [OpenSpec](../openspec/changes/complete-isolated-deception-lab/tasks.md). Les reçus datés de ce runbook restent historiques ; le benchmark IA utilise un runner de confiance séparé du guest.
+
 **Statut :** CODED et TESTED (contrats offline, XML validé par `virt-xml-validate`,
 syntaxe nftables vérifiée dans un namespace réseau jetable) le 04/12/2026.
 **ACCEPTED le 05/12/2026** : `--check`, apply, trois runs et recette HP-02 **PASS**
