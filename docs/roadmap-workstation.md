@@ -1,5 +1,7 @@
 # Roadmap ansible-workstation — Ubuntu secure-by-default
 
+> **Migration OpenSpec 19/12 :** [index des chantiers et tâches restantes](../openspec/README.md#correspondance-des-chantiers-restants--19-décembre-2026). Les identifiants, priorités et preuves ci-dessous restent la référence de sélection et de réception ; le backlog détaillé des lots migrés est dans les changements OpenSpec liés. Les listes datées sont conservées comme historique de décision et ne doivent pas être rejouées. Aucun changement de priorité ni activation implicite.
+
 > Réconciliation mise à jour le 2026-12-11 (soir) : W10, authd, NFS/Zabbix et questions 11-12 clos ; 5 items ouverts, tous en attente du propriétaire (RUNTIME ou DÉCISION) dans le [runbook de passe](runbooks/2026-12-11-roadmap-pass.md) ; W03, W12, W13 et 10 livraisons historiques clos ; aucun item réalisable à la fin de cette passe locale ; reprise W15 sur demande du propriétaire : durcissement du cycle de vie, HP-06/HP-10 restent ouverts.
 
 **Périmètre :** OS, audit et réconciliation Ubuntu dans `ansible-workstation` (contrat [Option A](workstation-ownership-option-a.md)). Le shell relève de [dotfiles](https://github.com/AlbanAndrieu/dotfiles/blob/main/docs/roadmap-workstation.md), le matériel de [nabla-yubikey](https://github.com/AlbanAndrieu/nabla-yubikey/blob/master/docs/roadmap.md), la gateway de [nabla-openclaw](https://github.com/AlbanAndrieu/nabla-openclaw) et les intégrations NAS/réseau de [nabla-compose](https://github.com/AlbanAndrieu/nabla-compose/blob/master/docs/roadmap-portfolio.md).

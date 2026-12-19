@@ -20,7 +20,7 @@ sont pas terminées. Une spec dans `changes/` est une cible, non l'état
 déployé. Les specs acceptées rejoignent `specs/` lors de l'archivage revu.
 
 Les roadmaps restent les index des priorités, identifiants historiques,
-responsabilités, blocages et reçus. Pour les lots DECEPTION/AISEC migrés,
+responsabilités, blocages et reçus. Pour tous les lots migrés,
 `changes/<id>/tasks.md` est le seul backlog détaillé ; conserver les IDs
 TP/HP/W15/AISEC/A9 et les preuves historiques sans recréer de tâches.
 Écrire les propositions, décisions et scénarios en français ; seuls les
@@ -29,3 +29,20 @@ structure, pas la sécurité ni la réalité du runtime.
 
 Aucune modification de service, d'identité, de réseau, d'OS ou activation
 issue de cette initialisation. Appliquer les gates locales et les PR Draft.
+
+## Correspondance des chantiers restants — 19 décembre 2026
+
+La [roadmap canonique](../docs/roadmap-workstation.md) conserve l'ordre, les preuves historiques et les blocages. Les liens suivants sont le backlog détaillé, pas un nouveau plan de déploiement.
+
+| Chantiers | Changement OpenSpec |
+| --- | --- |
+| W02 | [receive-independent-backup-w02](changes/receive-independent-backup-w02/tasks.md) |
+| W04/CRYPTO-01/03 | [receive-network-crypto-w04](changes/receive-network-crypto-w04/tasks.md) |
+| W05 | [receive-secure-boot-w05](changes/receive-secure-boot-w05/tasks.md) |
+| W11 | [receive-capacity-cleanup-w11](changes/receive-capacity-cleanup-w11/tasks.md) |
+| W16/H11/SF-05 | [receive-factory-capacity-w16](changes/receive-factory-capacity-w16/tasks.md) |
+| H13/SAST-01 | [receive-source-audit-h13](changes/receive-source-audit-h13/tasks.md) |
+| W15/HP-02/03/06/10/11 | [complete-isolated-deception-lab](changes/complete-isolated-deception-lab/tasks.md) |
+| W15/AISEC | [add-ai-security-benchmarks](changes/add-ai-security-benchmarks/tasks.md) |
+
+W01/W03/W06/W07/W08/W09/W10/W12/W13 : acquis ou reçus historiques, ne pas les rejouer ; WARN W09 renvoyés aux portes correspondantes. W14 APT/npm/pip reçus ; N4 Docker/restore/upgrade et décision admin appartiennent à Compose H08, N5 conditionnel. W02 attend choix de stockage ; W04/W05/W11 et W16 selon priorités existantes. W15 repris dans ses deux changements existants.
