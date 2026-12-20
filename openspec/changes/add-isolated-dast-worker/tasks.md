@@ -12,3 +12,14 @@
 - [ ] Produire les preuves datées et vérifier le rollback.
 
 État runtime : NOT_RUN.
+
+## 3. Contrat de préflight W15 / DAST-02
+
+- [ ] Inventorier via les outils existants le GPU, la VRAM libre, la RAM, le runtime et les versions; ne pas supposer le modèle de carte.
+- [ ] Produire un résultat JSON versionné avec état, horodatage UTC, SHA, capacité disponible et motifs de refus; aucune clé ni donnée privée.
+- [ ] Tester hors ligne les cas GPU absent, capacité insuffisante, configuration invalide et autorisation absente; aucun lancement de scanner dans ces tests.
+- [ ] Vérifier que le worker ne dispose ni du socket Docker hôte, ni de montages privés, ni d'accès aux réseaux non autorisés; échec fermé.
+- [ ] Vérifier arrêt, expiration du budget de durée et nettoyage des ressources éphémères sur fixtures locales après autorisation.
+- [ ] Réutiliser le préflight AISEC existant et transmettre le contrat à FastAPI; ne pas installer un second orchestrateur.
+
+Réception connectée : NOT_RUN. Aucun changement de configuration Ansible dans ce lot.
