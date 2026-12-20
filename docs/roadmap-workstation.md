@@ -357,3 +357,7 @@ Cible « Renovate du code source » : [OASIS SARIF 2.1.0 Errata 01](https://docs
   firewall sans recette. Reprendre inventaire public existant et transmettre
   les preuves privées vers H13 Compose. CODED ; tests et runtime NOT_RUN
   sur session API-only. Voir [CRYPTO-03 Compose](https://github.com/AlbanAndrieu/nabla-compose/pull/617).
+
+## DAST agentique — décision du 20/12/2026
+
+DAST-02 : [tâches OpenSpec](../openspec/changes/add-isolated-dast-worker/tasks.md). Préparation documentaire, runtime NOT_RUN. Extension H13/AISEC, PentAGI conditionné à H10/H04; ordre global inchangé. Ne pas rejouer les acquis ni dupliquer les tâches existantes. Strix prioritaire, ZAP/Nuclei conservés. Référence transverse : [portefeuille Compose](https://github.com/AlbanAndrieu/nabla-compose/blob/docs/agentic-dast-openspec/docs/roadmap-portfolio.md).
