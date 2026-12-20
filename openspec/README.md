@@ -46,3 +46,7 @@ La [roadmap canonique](../docs/roadmap-workstation.md) conserve l'ordre, les pre
 | W15/AISEC | [add-ai-security-benchmarks](changes/add-ai-security-benchmarks/tasks.md) |
 
 W01/W03/W06/W07/W08/W09/W10/W12/W13 : acquis ou reçus historiques, ne pas les rejouer ; WARN W09 renvoyés aux portes correspondantes. W14 APT/npm/pip reçus ; N4 Docker/restore/upgrade et décision admin appartiennent à Compose H08, N5 conditionnel. W02 attend choix de stockage ; W04/W05/W11 et W16 selon priorités existantes. W15 repris dans ses deux changements existants.
+
+## DAST agentique — décision du 20/12/2026
+
+DAST-02 : [tâches OpenSpec](changes/add-isolated-dast-worker/tasks.md). Préparation documentaire, runtime NOT_RUN. Extension H13/AISEC, PentAGI conditionné à H10/H04; ordre global inchangé. Ne pas rejouer les acquis ni dupliquer les tâches existantes. Strix prioritaire, ZAP/Nuclei conservés. Référence transverse : [portefeuille Compose](https://github.com/AlbanAndrieu/nabla-compose/blob/docs/agentic-dast-openspec/docs/roadmap-portfolio.md).
