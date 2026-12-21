@@ -64,3 +64,15 @@ et les détails hôte dans la recette privée.
 Le script et ses tests sont des preuves de code uniquement ; aucune
 émulation/observation du matériel par un runner distant. Déploiement et
 réception W16 NOT_RUN.
+
+## W15 / DAST-02 — capacité Strix
+
+Le pilote Strix utilise le modèle distant `pentest` routé vers `gpt-5.6` via LiteLLM, pas de GPU dédié ni de passthrough requis. Le même inventaire local peut produire un reçu JSON minimal et versionné (sans identifiants PCI) sur la Workstation autorisée :
+
+```bash
+AGENT_EXECUTION_MODE=workstation python3 scripts/audit-factory-worker.py \
+  --dast-capacity --revision "$(git rev-parse HEAD)" \
+  --min-cpus 4 --min-ram-mib 8192
+```
+
+Les seuils sont un exemple de budget de capacité à valider par l'opérateur (4 CPU, 8 Gio), et non une réservation effective. La révision est déclarée par l'appelant. Le reçu indique uniquement la capacité disponible à l'instant de l'échantillon; l'absence de GPU est acceptable pour le modèle distant. Aucun accès au runtime Docker, aucun lancement de scanner et aucune autorisation implicite. VRAM, runtime, egress, isolation, clés, budget, limites, arrêt et nettoyage restent NOT_RUN. Le reçu ne peut jamais autoriser le scan. Recette indépendante et périmètre synthétique requis avant lancement.
