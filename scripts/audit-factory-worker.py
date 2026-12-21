@@ -167,7 +167,9 @@ def dast_capacity(
         "worker_runtime": "NOT_RUN",
         "worker_isolation": "NOT_RUN",
         "operator_authorization": "NOT_RUN",
-        "capacity_state": "INSUFFICIENT_OR_UNKNOWN" if reasons else "SUFFICIENT_AT_SAMPLE",
+        "capacity_state": (
+            "INSUFFICIENT_OR_UNKNOWN" if reasons else "SUFFICIENT_AT_SAMPLE"
+        ),
         "reasons": reasons,
         "decision": "SCAN_NOT_AUTHORIZED",
     }
