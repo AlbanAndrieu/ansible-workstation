@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import argparse
+from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
@@ -132,6 +134,47 @@ def audit(root: Path) -> dict:
     }
 
 
+def dast_capacity(
+    report: dict, *, revision: str, min_cpus: int, min_ram_mib: int
+) -> dict:
+    """Capacity-only W15 contract; never authorizes or launches a scan."""
+    if (
+        not re.fullmatch(r"[a-f0-9]{40}", revision)
+        or not 1 <= min_cpus <= 128
+        or not 512 <= min_ram_mib <= 262144
+    ):
+        raise ValueError("invalid DAST capacity parameters")
+    resources = report["capacity"]
+    reasons = []
+    for metric, minimum, reason in (
+        ("online_cpus", min_cpus, "CPU_INSUFFICIENT_OR_UNKNOWN"),
+        ("mem_available_mib", min_ram_mib, "RAM_INSUFFICIENT_OR_UNKNOWN"),
+    ):
+        measured = resources.get(metric)
+        if type(measured) is not int or measured < minimum:
+            reasons.append(reason)
+    return {
+        "schema_version": 1,
+        "workload": "strix-pentest",
+        "model": "pentest",
+        "observed_at": datetime.now(timezone.utc).isoformat(),
+        "declared_revision": revision,
+        "capacity": resources,
+        "requirements": {"online_cpus": min_cpus, "mem_available_mib": min_ram_mib},
+        "gpu_count": len(report["gpus"]),
+        "gpu_required": False,
+        "gpu_vram": "NOT_RUN",
+        "worker_runtime": "NOT_RUN",
+        "worker_isolation": "NOT_RUN",
+        "operator_authorization": "NOT_RUN",
+        "capacity_state": (
+            "INSUFFICIENT_OR_UNKNOWN" if reasons else "SUFFICIENT_AT_SAMPLE"
+        ),
+        "reasons": reasons,
+        "decision": "SCAN_NOT_AUTHORIZED",
+    }
+
+
 def main() -> int:
     if os.environ.get("AGENT_EXECUTION_MODE") != "workstation":
         print(
@@ -153,7 +196,26 @@ def main() -> int:
             )
         )
         return 2
-    print(json.dumps(audit(Path("/")), indent=2))
+    report = audit(Path("/"))
+    if "--dast-capacity" in sys.argv[1:]:
+        parser = argparse.ArgumentParser(description=__doc__)
+        parser.add_argument("--dast-capacity", action="store_true", required=True)
+        parser.add_argument("--revision", required=True)
+        parser.add_argument("--min-cpus", required=True, type=int)
+        parser.add_argument("--min-ram-mib", required=True, type=int)
+        args = parser.parse_args()
+        try:
+            report = dast_capacity(
+                report,
+                revision=args.revision,
+                min_cpus=args.min_cpus,
+                min_ram_mib=args.min_ram_mib,
+            )
+        except ValueError:
+            parser.error("invalid DAST capacity parameters")
+        print(json.dumps(report, indent=2))
+        return 0 if report["capacity_state"] == "SUFFICIENT_AT_SAMPLE" else 2
+    print(json.dumps(report, indent=2))
     return 0
 
 

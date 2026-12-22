@@ -100,6 +100,43 @@ class FactoryWorkerPreflight(unittest.TestCase):
             worker.capacity(self.root), {"online_cpus": 2, "mem_available_mib": 8000}
         )
 
+    def test_dast_remote_model_does_not_require_gpu_or_authorize_scan(self):
+        report = {
+            "capacity": {"online_cpus": 8, "mem_available_mib": 16384},
+            "gpus": [],
+        }
+        receipt = worker.dast_capacity(
+            report, revision="a" * 40, min_cpus=4, min_ram_mib=8192
+        )
+        self.assertEqual(receipt["capacity_state"], "SUFFICIENT_AT_SAMPLE")
+        self.assertEqual(receipt["gpu_count"], 0)
+        self.assertFalse(receipt["gpu_required"])
+        self.assertEqual(receipt["decision"], "SCAN_NOT_AUTHORIZED")
+        self.assertEqual(receipt["worker_isolation"], "NOT_RUN")
+        self.assertEqual(receipt["operator_authorization"], "NOT_RUN")
+
+    def test_dast_insufficient_or_unknown_resources(self):
+        receipt = worker.dast_capacity(
+            worker.audit(self.root), revision="a" * 40, min_cpus=4, min_ram_mib=8192
+        )
+        self.assertEqual(receipt["capacity_state"], "INSUFFICIENT_OR_UNKNOWN")
+        self.assertEqual(len(receipt["reasons"]), 2)
+
+    def test_dast_invalid_parameters(self):
+        for revision, cpus, ram in (
+            ("bad", 4, 8192),
+            ("a" * 40, 0, 8192),
+            ("a" * 40, 4, -1),
+        ):
+            with self.subTest(revision=revision, cpus=cpus, ram=ram):
+                with self.assertRaises(ValueError):
+                    worker.dast_capacity(
+                        worker.audit(self.root),
+                        revision=revision,
+                        min_cpus=cpus,
+                        min_ram_mib=ram,
+                    )
+
     def test_offline_never_reads_sysfs(self):
         with (
             patch.dict("os.environ", {"AGENT_EXECUTION_MODE": "offline"}),
