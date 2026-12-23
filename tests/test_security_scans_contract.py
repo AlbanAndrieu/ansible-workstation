@@ -209,6 +209,40 @@ class SecurityScansContracts(unittest.TestCase):
         self.assertEqual(retention["max_log_file_action"], "ROTATE")
         self.assertGreaterEqual(retention["max_log_file"] * retention["num_logs"], 200)
 
+    def test_audit_keys_match_the_loki_rules(self):
+        # Alerts: nabla-compose apps/grafana/config/loki-rules/workstation.yml.
+        text = (ROOT / "files/audit-workstation.rules").read_text()
+        watches = dict(re.findall(r"^-w (\S+) -p wa -k (\w+)$", text, re.M))
+        home = "/home/albandrieu"
+        for path, key in {
+            f"{home}/.ssh/authorized_keys": "ssh_keys",
+            f"{home}/.ssh/authorized_keys2": "ssh_keys",
+            "/root/.ssh/authorized_keys": "ssh_keys",
+            f"{home}/.config/systemd/user/": "systemd_units",
+            "/etc/systemd/user/": "systemd_units",
+            "/etc/systemd/system/": "systemd_units",
+            "/etc/ld.so.preload": "preload",
+        }.items():
+            with self.subTest(path=path):
+                self.assertEqual(watches[path], key)
+        # known_hosts changes at every new host: never watch the whole directory.
+        self.assertNotIn(f"{home}/.ssh/", watches)
+
+    def test_watched_directories_exist_before_the_rules_load(self):
+        names = [task["name"] for task in play()["tasks"]]
+        self.assertLess(
+            names.index("Create the directories watched by the audit rules"),
+            names.index("Install the workstation audit rules"),
+        )
+        created = play()["vars"]["security_scans_watched_dirs"]
+        text = (ROOT / "files/audit-workstation.rules").read_text()
+        for path in re.findall(r"^-w (/(?:home|root)/\S+)", text, re.M):
+            with self.subTest(path=path):
+                parent = (
+                    path.rstrip("/") if path.endswith("/") else str(Path(path).parent)
+                )
+                self.assertIn(parent, created)
+
     def test_harden_os_keeps_the_same_auditd_retention(self):
         # devsec os_hardening templates auditd.conf: its defaults would undo this play.
         harden = yaml.safe_load((ROOT / "playbooks/harden-os.yml").read_text())[0]
