@@ -26,6 +26,11 @@
       max_log_file_action: ROTATE
       max_log_file: 32
       num_logs: 8
+    # 0700 everywhere: creating them never loosens an existing directory.
+    security_scans_watched_dirs:
+      /root/.ssh: root
+      /home/albandrieu/.ssh: albandrieu
+      /home/albandrieu/.config/systemd/user: albandrieu
     # Root crontab lines that run user-editable files, write to paths that no longer exist,
     # call missing binaries, delete the audit trail, or duplicate the timers above.
     security_scans_root_cron_drop:
@@ -252,6 +257,18 @@
       notify: Reload auditd
 
     # auditd ran with an empty ruleset (Lynis ACCT-9630): watch who changes security files.
+    # auditctl stops at the first watch whose parent directory is missing: the rest is not loaded.
+    - name: Create the directories watched by the audit rules
+      ansible.builtin.file:
+        path: "{{ item.key }}"
+        state: directory
+        owner: "{{ item.value }}"
+        group: "{{ item.value }}"
+        mode: "0700"
+      loop: "{{ security_scans_watched_dirs | dict2items }}"
+      become: true
+      when: security_scans_write
+
     - name: Install the workstation audit rules
       ansible.builtin.copy:
         src: ../files/audit-workstation.rules

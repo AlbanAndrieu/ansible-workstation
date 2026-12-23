@@ -18,12 +18,20 @@
 -w /etc/ssh/sshd_config -p wa -k sshd
 -w /etc/ssh/sshd_config.d/ -p wa -k sshd
 
-# Persistence: cron, systemd units, preloaded libraries, kernel modules
+# Persistence. journald drops the event number, so the Loki rules cannot join a key to its path:
+# one key per alert (nabla-compose apps/grafana/config/loki-rules/workstation.yml).
+# A watch whose parent directory is missing stops the whole load: security-scans.yml creates them.
+-w /home/albandrieu/.ssh/authorized_keys -p wa -k ssh_keys
+-w /home/albandrieu/.ssh/authorized_keys2 -p wa -k ssh_keys
+-w /root/.ssh/authorized_keys -p wa -k ssh_keys
+-w /root/.ssh/authorized_keys2 -p wa -k ssh_keys
+-w /etc/systemd/user/ -p wa -k systemd_units
+-w /home/albandrieu/.config/systemd/user/ -p wa -k systemd_units
 -w /etc/crontab -p wa -k persistence
 -w /etc/cron.d/ -p wa -k persistence
 -w /var/spool/cron/ -p wa -k persistence
--w /etc/systemd/system/ -p wa -k persistence
--w /etc/ld.so.preload -p wa -k persistence
+-w /etc/systemd/system/ -p wa -k systemd_units
+-w /etc/ld.so.preload -p wa -k preload
 -w /etc/modprobe.d/ -p wa -k modules
 -a always,exit -F arch=b64 -S init_module,finit_module,delete_module -k modules
 
