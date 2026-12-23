@@ -36,7 +36,10 @@ REPORTS = {
     "audit-input-capture.py": (2, {"verdict": "deskflow_unauthenticated_peers"}),
     "audit-openclaw-source.py": (None, ""),
 }
-TIMER = {"state": "LoadState=loaded\nActiveState=active\n"}
+TIMER = {
+    "state": "LoadState=loaded\nActiveState=active\n",
+    "service": "Result=success\n",
+}
 GSETTINGS = {
     "idle-delay": "uint32 300",
     "lock-enabled": "true",
@@ -55,7 +58,8 @@ def runner(overrides=None):
         if argv[0].endswith("gsettings"):
             return 0, GSETTINGS[argv[-1]] + "\n"
         if argv[0].endswith("systemctl") and "--user" in argv:
-            return 0, TIMER["state"]
+            unit = "service" if "workstation-cleanup.service" in argv else "state"
+            return 0, TIMER[unit]
         if argv[0].endswith("systemctl"):
             stamp = int(NOW.timestamp()) - 3600
             return 0, f"InactiveEnterTimestamp=@{stamp}\nResult=success\n"
@@ -120,6 +124,17 @@ class DriftContracts(unittest.TestCase):
         self.assertEqual(
             (check["status"], check["detail"]["load_state"]),
             ("WARN", "not-found"),
+        )
+
+    def test_failed_cleanup_run_warns_even_with_an_active_timer(self):
+        try:
+            TIMER["service"] = "Result=exit-code\n"
+            check = mod.audit(runner(), NOW)["checks"]["cleanup_timer"]
+        finally:
+            TIMER["service"] = "Result=success\n"
+        self.assertEqual(
+            (check["status"], check["detail"]["last_result"]),
+            ("WARN", "exit-code"),
         )
 
     def test_unreadable_sources_are_not_run(self):
