@@ -104,7 +104,8 @@ du 28/11 listera encore la suppression de `/opt/ansible`, puis la base roulée r
 État : TPM 2.0, démarrage par `SHIMX64.EFI` (shim signé Microsoft) → GRUB signé → noyau signé
 Canonical ; modules NVIDIA signés par la clé DKMS `/var/lib/shim-signed/mok/MOK.der`
 (SHA-256 `52:E2:D8:89:…:F4:CC`, valable jusqu'en 2120), **non enrôlée**. Seul DKMS construit des
-modules hors arbre (NVIDIA 595.71.05 pour les noyaux 43 et 44).
+modules hors arbre ; le 24/12, NVIDIA 595.71.05 est signé pour les deux noyaux installés, 44 et 48
+(`mise run audit-boot`, [recettes](../openspec/changes/receive-secure-boot-w05/tasks.md)).
 
 À faire à la console, dans l'ordre :
 

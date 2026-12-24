@@ -2,6 +2,7 @@
 """Read-only Secure Boot, TPM and NVIDIA module audit, without sudo.
 
 Answers one question: can Secure Boot be turned on without losing the GPU?
+Every installed kernel is checked, since the next boot may not use the running one.
 LUKS key slots (TPM binding) need root and are not examined.
 """
 
@@ -79,6 +80,28 @@ def nvidia(root, run):
     }
 
 
+def nvidia_kernels(root, run):
+    """Count installed kernels, and those whose NVIDIA module the DKMS key signed."""
+    # Removed kernels keep their .list and /lib/modules directory, not .md5sums.
+    # shortcut: Debian packages and DKMS key only; extend if NVIDIA modules ever
+    # come prebuilt from Canonical (linux-modules-nvidia-*).
+    names = [
+        path.name.removeprefix("linux-image-").removesuffix(".md5sums")
+        for path in (root / "var/lib/dpkg/info").glob("linux-image-[0-9]*.md5sums")
+    ]
+    status, out = run(
+        ["/usr/bin/openssl", "x509", "-inform", "DER", "-noout", "-serial"]
+        + ["-in", str(root / DKMS_MOK)],
+    )
+    serial = out.strip().removeprefix("serial=").upper() if status == "ok" else ""
+    signed = 0
+    for name in names:
+        status, out = run(["/usr/sbin/modinfo", "-k", name, "-F", "sig_key", "nvidia"])
+        key = out.strip().replace(":", "").upper()
+        signed += status == "ok" and key != "" and key == serial
+    return {"installed": len(names), "signed_by_dkms_key": signed}
+
+
 def kernel_taint(root):
     raw = read(root / "proc/sys/kernel/tainted")
     try:
@@ -90,7 +113,12 @@ def kernel_taint(root):
 
 def verdict(report):
     state = report["secure_boot"]
+    kernels = report["nvidia_kernels"]
+    uses_nvidia = report["nvidia_module"] == "loaded" or kernels["signed_by_dkms_key"]
+    covered = 0 < kernels["installed"] == kernels["signed_by_dkms_key"]
     if state == "enabled":
+        if uses_nvidia and not covered:
+            return "secure_boot_on_kernel_without_signed_nvidia"
         return "secure_boot_on"
     if state != "disabled":
         return f"secure_boot_{state}"
@@ -98,6 +126,8 @@ def verdict(report):
         return "secure_boot_off_ready_to_enable"
     if report["nvidia_signature"] != "signed":
         return "secure_boot_off_nvidia_not_signed"
+    if not covered:
+        return "secure_boot_off_kernel_without_signed_nvidia"
     if report["dkms_mok"] != "enrolled":
         return "secure_boot_off_enroll_dkms_key_first"
     return "secure_boot_off_ready_to_enable"
@@ -109,12 +139,13 @@ def run(argv):
 
 def audit(root=Path("/"), runner=run):
     report = {
-        "schema": "workstation-boot-integrity/v1",
+        "schema": "workstation-boot-integrity/v2",
         "read_only": True,
         "secure_boot": secure_boot(root),
         "tpm": tpm(root),
         "dkms_mok": dkms_mok(root),
         "kernel_taint": kernel_taint(root),
+        "nvidia_kernels": nvidia_kernels(root, runner),
         "luks_tpm_binding": "not_examined",
         **nvidia(root, runner),
     }
