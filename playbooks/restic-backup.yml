@@ -37,6 +37,9 @@
       - src: exclude.txt.j2
         dest: /etc/restic/exclude.txt
     restic_write: "{{ restic_apply | bool and restic_apply_approved | bool }}"
+    # Off-site copy (W02), off while empty. Example: s3:https://s3.gra.io.cloud.ovh.net/<bucket>
+    restic_offsite_repository: ""
+    restic_offsite_write: "{{ restic_write | bool and restic_offsite_repository | length > 0 }}"
 
   handlers:
     - name: Restart zabbix agent
@@ -60,6 +63,14 @@
         fail_msg: "Apply denied: requires both restic_apply=true and restic_apply_approved=true."
         quiet: true
       when: restic_apply | bool
+
+    - name: Refuse an off-site repository that is not S3 over HTTPS
+      ansible.builtin.assert:
+        that:
+          - restic_offsite_repository is match('^s3:https://[^/@\s]+/[^/@\s]+')
+        fail_msg: "restic_offsite_repository must look like s3:https://<endpoint>/<bucket>, without credentials."
+        quiet: true
+      when: restic_offsite_repository | length > 0
 
     - name: Install restic
       ansible.builtin.apt:
@@ -188,6 +199,54 @@
       become: true
       when: restic_write
 
+    # Never generated here: after a reinstall a new password could not open the existing remote copy.
+    - name: Read the off-site credentials presence
+      ansible.builtin.stat:
+        path: "/etc/credstore.encrypted/{{ item }}"
+      loop: [restic-offsite.password, restic-offsite.s3]
+      become: true
+      register: restic_offsite_credentials
+      when: restic_offsite_write
+
+    - name: Refuse an off-site copy without its two credentials
+      ansible.builtin.assert:
+        that:
+          - restic_offsite_credentials.results | map(attribute='stat.exists') | min
+        fail_msg: >-
+          Create restic-offsite.password and restic-offsite.s3 first:
+          openspec/changes/receive-independent-backup-w02/tasks.md, recette R1.
+        quiet: true
+      when: restic_offsite_write
+
+    - name: Install the off-site copy service
+      ansible.builtin.template:
+        src: ../files/restic/restic-offsite.service.j2
+        dest: /etc/systemd/system/restic-offsite.service
+        owner: root
+        group: root
+        mode: "0644"
+      become: true
+      when: restic_offsite_write
+
+    - name: Install the off-site copy timer
+      ansible.builtin.copy:
+        src: ../files/restic/restic-offsite.timer
+        dest: /etc/systemd/system/restic-offsite.timer
+        owner: root
+        group: root
+        mode: "0644"
+      become: true
+      when: restic_offsite_write
+
+    - name: Enable the off-site copy timer
+      ansible.builtin.systemd_service:
+        name: restic-offsite.timer
+        enabled: true
+        state: started
+        daemon_reload: true
+      become: true
+      when: restic_offsite_write
+
     - name: Report the backup plan
       ansible.builtin.debug:
         msg:
@@ -196,6 +255,7 @@
           run_as: "{{ restic_user }} + CAP_DAC_READ_SEARCH"
           schedule: daily backup, weekly 5% check, catch-up after downtime
           retention: 7 daily, 4 weekly, 12 monthly
+          offsite: "{{ restic_offsite_repository or 'disabled (W02)' }}"
           alert: Prometheus ResticBackupStale (26 h), backup Zabbix restic.last_success_age, both in nabla-compose
           first_run: sudo systemctl start restic-backup.service
           restore_test: sudo systemctl start restic-restore-test.service
