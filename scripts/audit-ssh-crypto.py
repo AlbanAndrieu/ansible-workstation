@@ -20,6 +20,8 @@ _FILE.loader.exec_module(file_reader)
 
 MAX_FILE = 256 * 1024
 MAX_FILES = 256
+# Every OpenSSH public key line names its algorithm.
+SSH_KEY = re.compile(rb"(?:^|\s)(?:ssh-|ecdsa-sha2-|sk-ssh-|sk-ecdsa-)", re.MULTILINE)
 ROW = re.compile(r"^(\d+) (SHA256:[A-Za-z0-9+/]+) .* \(([A-Za-z0-9-]+)\)$")
 
 
@@ -47,10 +49,16 @@ def classify(kind: str, bits: int) -> tuple[str, str]:
     return "UNKNOWN", "UNKNOWN"
 
 
+class NotSSH(ValueError):
+    """A *.pub file of another tool (WireGuard...): out of scope, not an error."""
+
+
 def inspect_file(path: Path, scope: str, fingerprints: bool = False) -> list[dict]:
     data = file_reader.read_bounded(path, max_bytes=MAX_FILE)
     if b"PRIVATE KEY" in data:
         raise ValueError("invalid public file")
+    if scope == "user_public" and data.strip() and not SSH_KEY.search(data):
+        raise NotSSH
     lines = [
         line
         for line in data.splitlines()
@@ -93,7 +101,7 @@ def inspect_file(path: Path, scope: str, fingerprints: bool = False) -> list[dic
 
 
 def inventory(home: Path, host_dir: Path, fingerprints: bool = False) -> dict:
-    entries, errors = [], 0
+    entries, errors, other = [], 0, 0
     for directory, pattern, scope in (
         (home / ".ssh", "*.pub", "user_public"),
         (home / ".ssh", "authorized_keys*", "user_authorized"),
@@ -116,6 +124,8 @@ def inventory(home: Path, host_dir: Path, fingerprints: bool = False) -> dict:
             for file in files:
                 try:
                     entries.extend(inspect_file(file, scope, fingerprints))
+                except NotSSH:
+                    other += 1
                 except (OSError, ValueError, UnicodeError, subprocess.TimeoutExpired):
                     errors += 1
         except OSError:
@@ -126,6 +136,7 @@ def inventory(home: Path, host_dir: Path, fingerprints: bool = False) -> dict:
         "scope": "current-user-and-host-public-files",
         "status": "INCOMPLETE" if errors or not entries else "OBSERVED_NOT_CERTIFIED",
         "errors": errors,
+        "not_ssh_files": other,
         "counts": counts,
         "keys": entries,
         "negotiation_verified": False,
