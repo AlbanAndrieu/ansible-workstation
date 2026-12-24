@@ -1,0 +1,33 @@
+%YAML 1.1
+---
+# Lab-only: offline replay of synthetic captures (scripts/replay-deception-rules.py).
+# No live interface, no default ruleset, no remote output.
+vars:
+  address-groups:
+    HOME_NET: "[192.0.2.0/24]"
+    EXTERNAL_NET: "!$HOME_NET"
+# The two lab rules use neither classtype nor reference.
+classification-file: /dev/null
+reference-config-file: /dev/null
+threshold-file: /dev/null
+stats:
+  enabled: true
+outputs:
+  - eve-log:
+      enabled: true
+      filetype: regular
+      filename: eve.json
+      types:
+        # Payload, body and packet stay out of the event file.
+        - alert:
+            payload: false
+            packet: false
+            http-body: false
+        - stats:
+            totals: true
+app-layer:
+  protocols:
+    http:
+      enabled: true
+stream:
+  checksum-validation: true

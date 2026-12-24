@@ -235,7 +235,9 @@ sont pas automatiquement substituables à un IDS ou à un proxy.
   Une alerte n'est ni un verdict de blocage ni la preuve d'une fuite.
   Zéro alerte ne prouve pas l'absence de fuite. Compteurs de records,
   pas de transactions uniques.
-- Ce format interne v1 est un agrégat de recette, pas le futur contrat
+- `captureGaps` (v2, 24/12) : trous de capture vus par Suricata ; `null` sans
+  statistiques. Zéro alerte ne se lit qu'avec `captureGaps: 0`.
+- Ce format interne v2 est un agrégat de recette, pas le futur contrat
   d'événements FastAPI/OTLP. L'enveloppe d'identité du run, les révisions V2,
   l'intégrité, le contrôle d'origine et l'approbation opérateur restent à
   ajouter avant ingestion. Pas de label Loki par token/run.
@@ -279,6 +281,14 @@ ssh-keygen réelle NOT_RUN dans l'environnement distant. Aucun changement OS.
 Le contrôle d'identité du run, les révisions V2 et la provenance restent
 indispensables avant toute ingestion Alloy/OTLP ; l'agrégat n'est pas une
 attestation.
+
+### Rejeu hors ligne reçu le 24/12/2026
+
+`mise run replay-deception-rules` éprouve les deux règles et la projection avec un
+vrai Suricata, en conteneur sans réseau, sur des captures fabriquées
+([preuves](../openspec/changes/complete-isolated-deception-lab/tasks.md)).
+Configuration du labo : [suricata-offline.yaml](../files/deception/suricata-offline.yaml).
+La recette ci-dessous ne reste utile que pour une capture issue de la VM.
 
 ### Recette opérateur (après approbation, pas d'apply automatique)
 
