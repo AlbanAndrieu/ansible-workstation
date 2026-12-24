@@ -65,6 +65,10 @@ Le script et ses tests sont des preuves de code uniquement ; aucune
 émulation/observation du matériel par un runner distant. Déploiement et
 réception W16 NOT_RUN.
 
+Mesure du 24/12/2026 : GPU unique et partagé avec le bureau, donc workers CPU sans
+passthrough. `mise run check-worker-isolation` contrôle l'isolement réel du worker
+en service ([preuves W16](../openspec/changes/receive-factory-capacity-w16/tasks.md)).
+
 ## W15 / DAST-02 — capacité Strix
 
 Le pilote Strix utilise le modèle distant `pentest` routé vers `gpt-5.6` via LiteLLM, pas de GPU dédié ni de passthrough requis. Le même inventaire local peut produire un reçu JSON minimal et versionné (sans identifiants PCI) sur la Workstation autorisée :
