@@ -61,6 +61,12 @@ n'a pas bougé depuis ce délai, les seuls dossiers régénérables (`.venv`,
 n'est jamais supprimé (il peut porter des commits non poussés) ; les worktrees
 sont ignorés. `check` affiche les tailles sans rien supprimer.
 
+Panne du 20/12/2026 : un cache de modules Go (dossiers en lecture seule) dans
+`tmp/` faisait échouer le passage hebdomadaire avant l'élagage des clones. Le
+script rend maintenant l'écriture à ses propres dossiers avant de supprimer,
+continue après un chemin récalcitrant et sort quand même en erreur.
+`mise run audit-drift` signale (`cleanup_timer` WARN) un dernier passage en échec.
+
 Pas de doublon avec le démarrage : `boot-update-user.sh` ne purge plus de
 cache (pip, pipenv et brew sont passés dans `periodic`) ; il garde
 `clean_old_folders.py` pour les `workspaceStorage` périmés. `boot-update.sh`

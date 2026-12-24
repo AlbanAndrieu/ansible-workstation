@@ -228,8 +228,15 @@ idle_ops_clones() {
   done
 }
 
+# Go's module cache is written read-only (0555 dirs): on 20/12/2026 it made
+# find -delete fail and set -e skipped everything after it. Only our own dirs
+# get their write bit back; symlinks are never followed.
+unlock_dirs() {
+  find "$1" -xdev -type d -user "$(id -u)" ! -perm -u+w -exec chmod u+w -- {} +
+}
+
 prune_ops_workspaces() {
-  local clone dir
+  local clone dir failed=0
   local -a names=()
   for dir in "${OPS_REGENERABLE[@]}"; do
     names+=(-name "$dir" -o)
@@ -242,8 +249,9 @@ prune_ops_workspaces() {
       find "$dir" -xdev -mindepth 1 -type f -mtime +"$OPS_RETENTION_DAYS" -printf '%s\n' |
         awk -v d="$dir" '{s += $1} END {printf "%s: %d MB of old files\n", d, s / 1048576}'
     else
-      find "$dir" -xdev -mindepth 1 -type f -mtime +"$OPS_RETENTION_DAYS" -delete
-      find "$dir" -xdev -mindepth 1 -type d -empty -delete
+      unlock_dirs "$dir" || failed=1
+      find "$dir" -xdev -mindepth 1 -type f -mtime +"$OPS_RETENTION_DAYS" -delete || failed=1
+      find "$dir" -xdev -mindepth 1 -type d -empty -delete || failed=1
     fi
   done
   while read -r clone; do
@@ -252,10 +260,13 @@ prune_ops_workspaces() {
         du -sh -- "$dir" 2>/dev/null || true
       else
         # Bounded: a named cache dir of an idle clone, never the clone itself.
-        find "$dir" -xdev -delete
+        unlock_dirs "$dir" || failed=1
+        find "$dir" -xdev -delete || failed=1
       fi
     done < <(find "$clone" -xdev -maxdepth 3 -type d \( "${names[@]}" \) -prune -print)
   done < <(idle_ops_clones)
+  # One stubborn path must not stop the others, but the unit still fails.
+  return "$failed"
 }
 
 install_timer() {
@@ -370,9 +381,11 @@ apply | periodic)
   install -D -m 0644 -- "$CLEANER_SRC" "$CLEANER_DST"
   run_user
   prune_unused_docker_images
-  prune_ops_workspaces
+  ops_status=0
+  prune_ops_workspaces || ops_status=$?
   df -h "$HOME" | tail -n 1
   if [ -d "$OPS_ROOT/" ]; then df -h "$OPS_ROOT/" | tail -n 1; fi
+  exit "$ops_status"
   ;;
 timer-install)
   have bleachbit || refuse "bleachbit is not installed (tasks/workstation.yml installs it)"

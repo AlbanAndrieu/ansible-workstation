@@ -1,0 +1,37 @@
+# Managed by ansible-workstation playbooks/restic-backup.yml
+# W02: copy the latest snapshot to an S3 bucket outside the house, re-encrypted with its own password.
+# Nothing is ever deleted there from this machine.
+# shortcut: the bucket only grows, prune it by hand (or add forget) when its size matters.
+[Unit]
+Description=Off-site copy of the latest Restic snapshot
+RequiresMountsFor={{ restic_repository }}
+Wants=network-online.target
+After=network-online.target restic-backup.service
+OnFailure=restic-notify@%n.service
+
+[Service]
+Type=oneshot
+User={{ restic_user }}
+LoadCredentialEncrypted=restic.password:/etc/credstore.encrypted/restic.password
+LoadCredentialEncrypted=restic-offsite.password:/etc/credstore.encrypted/restic-offsite.password
+LoadCredentialEncrypted=restic-offsite.s3:/etc/credstore.encrypted/restic-offsite.s3
+Environment=RESTIC_REPOSITORY={{ restic_offsite_repository }}
+Environment=RESTIC_PASSWORD_FILE=%d/restic-offsite.password
+Environment=RESTIC_FROM_REPOSITORY={{ restic_repository }}
+Environment=RESTIC_FROM_PASSWORD_FILE=%d/restic.password
+Environment=AWS_SHARED_CREDENTIALS_FILE=%d/restic-offsite.s3
+Environment=RESTIC_CACHE_DIR=%C/restic
+CacheDirectory=restic
+StateDirectory=restic
+StateDirectoryMode=0755
+ProtectSystem=strict
+ReadWritePaths={{ restic_repository }}
+PrivateTmp=yes
+Nice=19
+IOSchedulingClass=idle
+# Same chunker parameters as the source, otherwise nothing deduplicates between the copies.
+ExecStartPre=/bin/sh -c '/usr/bin/restic cat config >/dev/null 2>&1 || /usr/bin/restic init --copy-chunker-params'
+ExecStart=/usr/bin/restic copy --retry-lock 1h latest
+# Proof that the remote copy is readable: --verify compares the restored files with the repository.
+ExecStartPost=/usr/bin/restic restore latest --target /tmp/restore --include {{ restic_restore_sample }} --verify
+ExecStartPost=/usr/bin/touch %S/restic/offsite-last-success.prom

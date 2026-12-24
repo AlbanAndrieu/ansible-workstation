@@ -21,7 +21,11 @@ class ResticBackupContract(unittest.TestCase):
         self.assertIs(p["vars"]["restic_apply_approved"], False)
         for task in p["tasks"]:
             if task.get("become"):
-                self.assertEqual(task["when"], "restic_write", task["name"])
+                self.assertIn(
+                    task["when"],
+                    ("restic_write", "restic_offsite_write"),
+                    task["name"],
+                )
 
     def test_existing_repository_never_gets_a_new_password(self):
         # A reinstall keeps the repository on TrueNAS but loses the TPM credential.
@@ -92,6 +96,30 @@ class ResticBackupContract(unittest.TestCase):
         self.assertIn("--target /tmp/restore", unit)
         self.assertIn("ExecStart=/usr/bin/diff -r", unit)
         self.assertNotIn("AmbientCapabilities=CAP_DAC_OVERRIDE", unit)
+
+    def test_offsite_copy_is_off_until_a_repository_is_set(self):
+        p = play()
+        self.assertEqual(p["vars"]["restic_offsite_repository"], "")
+        self.assertIn("restic_write", p["vars"]["restic_offsite_write"])
+        offsite = [t for t in p["tasks"] if "off-site copy" in t["name"]]
+        self.assertGreaterEqual(len(offsite), 4)
+        for task in offsite:
+            self.assertEqual(task["when"], "restic_offsite_write", task["name"])
+        dests = [t["dest"] for t in p["vars"]["restic_templates"]]
+        self.assertFalse([d for d in dests if "offsite" in d])
+
+    def test_offsite_copy_is_independent_and_never_deletes(self):
+        unit = (UNITS / "restic-offsite.service.j2").read_text()
+        for name in ("restic.password", "restic-offsite.password", "restic-offsite.s3"):
+            self.assertIn(f"LoadCredentialEncrypted={name}:", unit)
+        self.assertNotIn("AWS_SECRET_ACCESS_KEY", unit)
+        self.assertIn("RESTIC_PASSWORD_FILE=%d/restic-offsite.password", unit)
+        commands = [ln for ln in unit.splitlines() if ln.startswith("ExecStart")]
+        self.assertFalse([c for c in commands if "forget" in c or "prune" in c])
+        self.assertIn("--copy-chunker-params", unit)
+        # The stamp comes last: no freshness without a readable remote copy.
+        self.assertIn("--verify", commands[-2])
+        self.assertIn("offsite-last-success.prom", commands[-1])
 
     def test_init_never_overwrites_a_repository(self):
         init = (UNITS / "restic-init.service.j2").read_text()

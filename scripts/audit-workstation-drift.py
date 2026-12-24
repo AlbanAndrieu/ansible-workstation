@@ -168,8 +168,25 @@ def cleanup_timer(runner, _now):
     if load is None or active is None:
         return "NOT_RUN", {"reason": "user_systemd_unavailable"}
     detail = {"load_state": load, "active_state": active}
-    # Absent ou arrêté : avertissement seulement, l'installation reste manuelle.
-    return ("PASS" if load == "loaded" and active == "active" else "WARN"), detail
+    # Le timer peut être actif alors que son dernier passage a échoué (20/12).
+    rc, out = runner(
+        [
+            "/usr/bin/systemctl",
+            "--user",
+            "show",
+            "workstation-cleanup.service",
+            "-p",
+            "Result",
+        ],
+    )
+    detail["last_result"] = (
+        out.strip().partition("=")[2] if rc == 0 else ""
+    ) or "unknown"
+    # Absent, arrêté ou en échec : avertissement, la correction reste manuelle.
+    healthy = (
+        load == "loaded" and active == "active" and detail["last_result"] == "success"
+    )
+    return ("PASS" if healthy else "WARN"), detail
 
 
 COLLECTORS = (

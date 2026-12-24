@@ -16,7 +16,7 @@ SCRIPT = ROOT / "scripts/workstation-cleanup.sh"
 CLEANER = ROOT / "files/bleachbit/workstation_dev.xml"
 SYSTEM_TOOLS = (
     "bash env id cat grep sed awk sort tail head df du cmp install mkdir wc "
-    "find dirname tr touch rm"
+    "find dirname tr touch rm chmod"
 ).split()
 BUILTIN = """vscode.cache
 vscode.backup
@@ -385,6 +385,39 @@ class WorkstationCleanupContracts(unittest.TestCase):
             with self.subTest(path=key):
                 self.assertEqual(path.exists(), key not in gone)
         self.assertFalse((ops / "nabla-ops/clones/idle/.venv").exists())
+
+    def test_read_only_scratch_does_not_stop_the_pruning(self):
+        # Cache de modules Go : dossiers 0555 (panne du timer le 20/12/2026).
+        ops, files = self._ops_tree()
+        module = ops / "nabla-ops/tmp/go/pkg/mod/example@v1"
+        module.mkdir(parents=True)
+        (module / "a.go").write_text("x")
+        old = time.time() - 30 * 86400
+        os.utime(module / "a.go", (old, old))
+        module.chmod(0o555)
+        self.addCleanup(lambda: module.exists() and module.chmod(0o755))
+        result = self.run_helper("periodic", OPS_ROOT=str(ops))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertFalse((ops / "nabla-ops/tmp/go").exists())
+        self.assertFalse(files["idle/.venv/lib/x.py"].exists())
+
+    @unittest.skipIf(os.geteuid() == 0, "root ignore les permissions")
+    def test_undeletable_scratch_fails_after_pruning_the_rest(self):
+        ops, files = self._ops_tree()
+        locked = ops / "nabla-ops/tmp/locked"
+        locked.mkdir()
+        (locked / "old.log").write_text("x")
+        os.utime(locked / "old.log", (0, 0))
+        locked.chmod(0o000)
+        self.addCleanup(lambda: locked.exists() and locked.chmod(0o755))
+        fake = self.home / "ops-bin"
+        fake.mkdir()
+        (fake / "chmod").write_text("#!/bin/sh\nexit 1\n")
+        (fake / "chmod").chmod(0o755)
+        path = os.pathsep.join((str(fake), str(self.stubs), str(self.sysbin)))
+        result = self.run_helper("periodic", OPS_ROOT=str(ops), PATH=path)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(files["idle/.venv/lib/x.py"].exists())
 
     def test_invalid_ops_retention_is_refused(self):
         for value in ("0", "-1", "7d", "1;rm"):

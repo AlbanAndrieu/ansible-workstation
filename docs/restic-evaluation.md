@@ -114,6 +114,15 @@ midclt call pool.snapshottask.create '{"dataset":"cpool/backup","recursive":true
 
 Coût : les blocs supprimés par `restic prune` restent occupés 14 jours.
 
+### Copie hors site (W02, désactivée par défaut)
+
+`restic_offsite_repository` (`s3:https://<endpoint>/<bucket>`) installe
+`restic-offsite.timer` : chaque matin, copie du dernier snapshot vers un bucket S3,
+rechiffré avec un mot de passe distinct, puis restauration vérifiée d'un
+échantillon. Rien n'est supprimé à distance. Sans cette variable, rien n'est
+installé. Choix, preuves et activation :
+[W02](../openspec/changes/receive-independent-backup-w02/tasks.md).
+
 ## Gate d'acceptation (roadmap P1)
 
 `restic check --read-data-subset=5%` OK, **restauration de test** d'un échantillon dans un
