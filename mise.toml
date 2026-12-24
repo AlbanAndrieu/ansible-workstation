@@ -116,6 +116,10 @@ run = "bash scripts/uv-project.sh check >/dev/null && .venv/bin/python -B script
 description = "W16: inventaire CPU/RAM/GPU/IOMMU local en lecture seule, mode workstation explicite"
 run = "python3 -B scripts/audit-factory-worker.py"
 
+[tasks.check-worker-isolation]
+description = "W16: isolement réel du worker OpenHands du poste (kubectl get, connexions TCP sans donnée), mode workstation explicite"
+run = "python3 -B scripts/check-worker-isolation.py"
+
 [tasks.audit-boot]
 description = "Read-only Secure Boot, TPM and NVIDIA module signature audit; exit 2 when Secure Boot would block the GPU; no sudo"
 run = "bash scripts/uv-project.sh check >/dev/null && .venv/bin/python -B scripts/audit-boot-integrity.py"

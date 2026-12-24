@@ -61,6 +61,13 @@ class SshCryptoTest(unittest.TestCase):
             self.assertIn("fingerprint", private["keys"][0])
             self.assertNotIn("private-comment", str(private))
             self.assertNotIn("fingerprint", MODULE.inventory(root, host)["keys"][0])
+            # Clé d'un autre outil : hors périmètre. Clé SSH abîmée : erreur.
+            (ssh / "wireguard.pub").write_text("c3ludGhldGljLW5vdC1hLWtleQ==\n")
+            other = MODULE.inventory(root, host)
+            self.assertEqual((other["errors"], other["not_ssh_files"]), (0, 1))
+            (ssh / "broken.pub").write_text("ssh-ed25519 AAAA\n")
+            self.assertEqual(MODULE.inventory(root, host)["errors"], 1)
+            (ssh / "broken.pub").unlink()
             (ssh / "link.pub").symlink_to(path)
             self.assertEqual(MODULE.inventory(root, host)["status"], "INCOMPLETE")
 
