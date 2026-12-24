@@ -2,15 +2,23 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
 from pathlib import Path
 import shutil
 import subprocess
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 FILTER = ROOT / "files/deception/eve-summary.jq"
 RULES = ROOT / "files/deception/synthetic.rules"
+_SPEC = importlib.util.spec_from_file_location(
+    "replay",
+    ROOT / "scripts/replay-deception-rules.py",
+)
+replay = importlib.util.module_from_spec(_SPEC)
+_SPEC.loader.exec_module(replay)
 
 
 def alert(sid=9900401, **overrides):
@@ -31,6 +39,41 @@ class RuleContractTests(unittest.TestCase):
         for rule, sid in zip(rules, (9900401, 9900402), strict=True):
             self.assertTrue(rule.startswith("alert http 192.0.2.10 any -> 192.0.2.2"))
             self.assertIn(f"sid:{sid}; rev:1;", rule)
+
+
+class ReplayTests(unittest.TestCase):
+    """Fabrication et verdict ; le moteur réel ne tourne que sur le poste."""
+
+    def test_packets_have_valid_checksums_and_lab_addresses(self):
+        frame = replay.packet(replay.SUBJECT, replay.SENSOR, 1, 80, 1, 1, 2, b"abc")
+        header, segment = frame[14:34], frame[34:]
+        self.assertEqual(replay.checksum(header), 0)
+        pseudo = header[12:20] + bytes([0, 6]) + len(segment).to_bytes(2, "big")
+        self.assertEqual(replay.checksum(pseudo + segment), 0)
+        for source in (replay.SUBJECT, replay.OTHER, replay.SENSOR):
+            self.assertTrue(source.startswith("192.0.2."))
+
+    def test_captures_are_reproducible_and_loss_removes_one_packet(self):
+        first, second = replay.scenarios(), replay.scenarios()
+        self.assertEqual(first, second)
+        whole = replay.session([b"a", b"b"])
+        self.assertEqual(len(replay.session([b"a", b"b"], drop=1)), len(whole) - 1)
+
+    def test_lost_segment_never_counts_as_absence(self):
+        clean = {"uriAlerts": 0, "bodyAlerts": 0}
+        self.assertTrue(replay.judge(clean, 0, (0, 0), False))
+        self.assertFalse(replay.judge(clean, 0, (0, 0), True))
+        self.assertFalse(replay.judge(clean, 1, (0, 0), False))
+        self.assertFalse(replay.judge(clean, None, (0, 0), False))
+        self.assertFalse(replay.judge({**clean, "uriAlerts": 1}, 0, (0, 0), False))
+
+    def test_engine_runs_without_network_or_privilege(self):
+        with patch.object(replay.subprocess, "run") as run:
+            replay.suricata(Path("/work-fixture"), "-T")
+        command = " ".join(run.call_args.args[0])
+        for option in ("--network none", "--cap-drop ALL", "--read-only", ":/rules:ro"):
+            self.assertIn(option, command)
+        self.assertRegex(replay.IMAGE, r"@sha256:[0-9a-f]{64}$")
 
 
 @unittest.skipUnless(shutil.which("jq"), "jq not installed: projection NOT_RUN")

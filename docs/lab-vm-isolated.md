@@ -280,6 +280,14 @@ Le contrôle d'identité du run, les révisions V2 et la provenance restent
 indispensables avant toute ingestion Alloy/OTLP ; l'agrégat n'est pas une
 attestation.
 
+### Rejeu hors ligne reçu le 24/12/2026
+
+`mise run replay-deception-rules` éprouve les deux règles et la projection avec un
+vrai Suricata, en conteneur sans réseau, sur des captures fabriquées
+([preuves](../openspec/changes/complete-isolated-deception-lab/tasks.md)).
+Configuration du labo : [suricata-offline.yaml](../files/deception/suricata-offline.yaml).
+La recette ci-dessous ne reste utile que pour une capture issue de la VM.
+
 ### Recette opérateur (après approbation, pas d'apply automatique)
 
 Suricata installé par l'opérateur depuis une source signée et une version
