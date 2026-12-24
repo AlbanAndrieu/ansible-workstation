@@ -41,6 +41,11 @@ class RuleContractTests(unittest.TestCase):
             self.assertIn(f"sid:{sid}; rev:1;", rule)
 
 
+def stats(gap=0, unseen=0):
+    tcp = {"reassembly_gap": gap, "ack_unseen_data": unseen}
+    return {"event_type": "stats", "stats": {"tcp": tcp, "host": "PRIVATE"}}
+
+
 class ReplayTests(unittest.TestCase):
     """Fabrication et verdict ; le moteur réel ne tourne que sur le poste."""
 
@@ -60,12 +65,15 @@ class ReplayTests(unittest.TestCase):
         self.assertEqual(len(replay.session([b"a", b"b"], drop=1)), len(whole) - 1)
 
     def test_lost_segment_never_counts_as_absence(self):
-        clean = {"uriAlerts": 0, "bodyAlerts": 0}
-        self.assertTrue(replay.judge(clean, 0, (0, 0), False))
-        self.assertFalse(replay.judge(clean, 0, (0, 0), True))
-        self.assertFalse(replay.judge(clean, 1, (0, 0), False))
-        self.assertFalse(replay.judge(clean, None, (0, 0), False))
-        self.assertFalse(replay.judge({**clean, "uriAlerts": 1}, 0, (0, 0), False))
+        def judge(gaps, gap_expected, uri=0):
+            summary = {"uriAlerts": uri, "bodyAlerts": 0, "captureGaps": gaps}
+            return replay.judge(summary, (0, 0), gap_expected)
+
+        self.assertTrue(judge(0, False))
+        self.assertFalse(judge(0, True))
+        self.assertFalse(judge(1, False))
+        self.assertFalse(judge(None, False))
+        self.assertFalse(judge(0, False, uri=1))
 
     def test_engine_runs_without_network_or_privilege(self):
         with patch.object(replay.subprocess, "run") as run:
@@ -104,6 +112,7 @@ class EveProjectionTests(unittest.TestCase):
                 "records",
                 "uriAlerts",
                 "bodyAlerts",
+                "captureGaps",
             },
         )
         self.assertNotIn("SECRET", result.stdout)
@@ -123,6 +132,20 @@ class EveProjectionTests(unittest.TestCase):
             (0, 0),
         )
 
+    def test_capture_gaps_are_reported(self):
+        for rows, expected in (
+            ([alert()], None),
+            ([stats()], 0),
+            ([stats(gap=1)], 1),
+            ([stats(unseen=2)], 2),
+            ([stats(1, 2), alert(), stats()], 3),
+        ):
+            with self.subTest(rows=rows):
+                result = self.run_filter(rows)
+                self.assertEqual(result.returncode, 0)
+                self.assertEqual(json.loads(result.stdout)["captureGaps"], expected)
+                self.assertNotIn("PRIVATE", result.stdout)
+
     def test_invalid_input_emits_no_report(self):
         for rows in (
             [],
@@ -131,6 +154,10 @@ class EveProjectionTests(unittest.TestCase):
             [alert(9900401.5)],
             [{"event_type": "alert"}],
             [{}],
+            [{"event_type": "stats"}],
+            [{"event_type": "stats", "stats": {"tcp": {"reassembly_gap": 0}}}],
+            [stats(gap="1")],
+            [stats(unseen=-1)],
         ):
             with self.subTest(rows=rows):
                 result = self.run_filter(rows)

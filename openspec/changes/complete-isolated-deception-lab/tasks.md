@@ -29,9 +29,12 @@ fabriquées par le script ; chaque fichier EVE passe par la projection du dépô
 
 - **Attribution** : seule l'adresse du sujet déclenche les règles.
 - **Pertes** : `tcp.reassembly_gap` ne voit pas une perte en fin d'échange ; il faut
-  aussi lire `tcp.ack_unseen_data`. La tâche 1.4 devra porter ce compteur dans
-  l'agrégat exporté : aujourd'hui, `eve-summary.jq` rend « 0 alerte » sans dire
-  que la capture était trouée.
+  aussi lire `tcp.ack_unseen_data`. Depuis la passe suivante (tâche 1.4, partielle),
+  l'agrégat v2 porte leur somme dans `captureGaps`. `0` : aucun trou vu ; `> 0` :
+  capture trouée ; `null` : aucune statistique. « 0 alerte » n'a de sens qu'avec `0`.
+  Des statistiques illisibles font refuser tout l'agrégat.
+- **Encore ouvert en 1.4** : identité du run, staging figé, contrôle indépendant,
+  export. Les pertes du noyau en capture live ne sont pas comptées (outil hors ligne).
 - **Limites** : ni HTTPS, ni corps compressé, ni capture produite par la VM du labo.
 
 ## Décision contestée, défaut retenu

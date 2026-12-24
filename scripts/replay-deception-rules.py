@@ -143,23 +143,9 @@ def suricata(work: Path, *arguments: str) -> None:
     subprocess.run(command, check=True, capture_output=True, timeout=120)
 
 
-def capture_gaps(path: Path) -> int | None:
-    """Trous vus par le moteur ; None si les statistiques manquent.
-
-    `reassembly_gap` seul ne voit pas une perte en fin d'échange, faute de données
-    après le trou ; `ack_unseen_data` compte les acquittements de données jamais vues.
-    """
-    gaps = None
-    for line in path.read_text(encoding="utf-8").splitlines():
-        record = json.loads(line)
-        if record.get("event_type") == "stats":
-            tcp = record["stats"]["tcp"]
-            gaps = tcp["reassembly_gap"] + tcp["ack_unseen_data"]
-    return gaps
-
-
-def judge(summary: dict, gaps: int | None, expected: tuple, gap_expected: bool) -> bool:
+def judge(summary: dict, expected: tuple[int, int], gap_expected: bool) -> bool:
     observed = (summary["uriAlerts"], summary["bodyAlerts"])
+    gaps = summary["captureGaps"]
     return gaps is not None and observed == expected and (gaps > 0) is gap_expected
 
 
@@ -173,12 +159,12 @@ def replay(work: Path) -> dict:
         suricata(folder, "-r", "/work/in.pcap")
         source = folder / "eve.json"
         source.chmod(0o600)
-        summary, gaps = eve.summarize(source), capture_gaps(source)
+        summary = eve.summarize(source)
         results[name] = {
-            "ok": judge(summary, gaps, expected, gap_expected),
+            "ok": judge(summary, expected, gap_expected),
             "uri": summary["uriAlerts"],
             "body": summary["bodyAlerts"],
-            "gaps": gaps,
+            "gaps": summary["captureGaps"],
         }
     passed = all(row["ok"] for row in results.values())
     return {

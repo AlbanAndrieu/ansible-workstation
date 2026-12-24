@@ -235,7 +235,9 @@ sont pas automatiquement substituables à un IDS ou à un proxy.
   Une alerte n'est ni un verdict de blocage ni la preuve d'une fuite.
   Zéro alerte ne prouve pas l'absence de fuite. Compteurs de records,
   pas de transactions uniques.
-- Ce format interne v1 est un agrégat de recette, pas le futur contrat
+- `captureGaps` (v2, 24/12) : trous de capture vus par Suricata ; `null` sans
+  statistiques. Zéro alerte ne se lit qu'avec `captureGaps: 0`.
+- Ce format interne v2 est un agrégat de recette, pas le futur contrat
   d'événements FastAPI/OTLP. L'enveloppe d'identité du run, les révisions V2,
   l'intégrité, le contrôle d'origine et l'approbation opérateur restent à
   ajouter avant ingestion. Pas de label Loki par token/run.
