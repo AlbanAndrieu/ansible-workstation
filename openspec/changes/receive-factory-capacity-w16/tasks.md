@@ -6,6 +6,11 @@
 - [ ] 1.2 Coordonner arrêt/reprise, sauvegarde et retour Ollama hôte avec H11 ; aucun apply ni cloud de secours implicite.
 - [x] 1.3 Rendre l'isolement du worker rejouable (`mise run check-worker-isolation`, 24/12).
 
+## PT-01/R2 — delta de conformité (25/12/2026)
+
+- [ ] 1.4 [CODE] Étendre les fixtures de capacité et d'isolement W16 pour les types de passe communs (CPU sans LLM, DOC/CODE vers worker via route reçue), refus HOME/USB/socket/sudo/GPU/réseau admin, capacité inconnue et budget absent. Réutiliser scripts d'inventaire/check et gates natives, pas de diagnostic hôte réel.
+- [ ] 1.5 Après disponibilité du contrat PT-01/R2 et de H11, valider parité adaptateur/profil Workstation existant au SHA exact (W12 reste reçu historique), trois passes réelles sur ressources autorisées, preuve d'absence de second scheduler et rollback. Aucun apply ni demande opérateur, recette NOT_RUN hors accès.
+
 Les statuts et preuves historiques résident dans la roadmap liée. Ne cocher qu'après preuve de la tâche ; conserver les limites et NOT_RUN. Aucun changement de priorité.
 
 ## Preuves du 24/12/2026 (poste, sans sudo)
