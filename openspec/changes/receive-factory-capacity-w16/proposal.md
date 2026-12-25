@@ -21,3 +21,7 @@ Aucune modification de service par cette proposition.
 ## Impact
 
 Ubuntu/libvirt côté Workstation, Helm/VM côté Compose, OpenClaw admission ; W15 distinct, aucun scheduler autonome.
+
+## PT-01/R2 — architecture des passes (25/12/2026)
+
+Recevoir la déclinaison propre au dépôt du [contrat canonique OpenClaw](https://github.com/AlbanAndrieu/nabla-openclaw/blob/master/openspec/changes/complete-factory-pass-triage/design.md) : triage unique, FORMAT CPU, DOC GPT-4.1, CODE Astra sous OpenHands, preuve exacte et absence de double writer. Ne pas recopier la politique ni réouvrir les acquis. Aucun déploiement implicite.
