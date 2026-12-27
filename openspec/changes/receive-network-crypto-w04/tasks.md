@@ -32,16 +32,17 @@ Les deux fichiers restent non installés.
 
 ## Recettes de reprise
 
-### R1 — négociation avec TrueNAS et pfSense
+### R1 — négociation avec TrueNAS (pfSense : historique, retiré le 18/11)
 
 Précondition : terminal du propriétaire sur le LAN, hôtes déjà présents dans
 `known_hosts`. Chaque commande ouvre une connexion et s'arrête avant
 l'authentification : pas de touche YubiKey, mais l'hôte journalise une tentative
 sans succès. Une seule exécution par hôte, pour ne pas déclencher de blocage.
+L’alias pfSense appartient au relevé historique `ssh -G` uniquement : ne pas le sonder
+comme cible active, le routeur a été retiré du homelab le 18/11 (roadmap).
 
 ```bash
 python3 scripts/check-ssh-pqc-capabilities.py --negotiate truenas
-python3 scripts/check-ssh-pqc-capabilities.py --negotiate pfsense
 ```
 
 Critère : `"hybrid": true`. Si `false`, noter l'algorithme et mettre à jour le
