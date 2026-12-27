@@ -43,6 +43,7 @@ La [roadmap canonique](../docs/roadmap-workstation.md) conserve l'ordre, les pre
 | W16/H11/SF-05 | [receive-factory-capacity-w16](changes/receive-factory-capacity-w16/tasks.md) |
 | H13/SAST-01 | [receive-source-audit-h13](changes/receive-source-audit-h13/tasks.md) |
 | W15/HP-02/03/06/10/11 | [complete-isolated-deception-lab](changes/complete-isolated-deception-lab/tasks.md) |
+| CB-03 — CyberBench GPU (P0) | [add-cyberbench-workstation](changes/add-cyberbench-workstation/tasks.md) |
 | W15/AISEC | [add-ai-security-benchmarks](changes/add-ai-security-benchmarks/tasks.md) |
 
 W01/W03/W06/W07/W08/W09/W10/W12/W13 : acquis ou reçus historiques, ne pas les rejouer ; WARN W09 renvoyés aux portes correspondantes. W14 APT/npm/pip reçus ; N4 Docker/restore/upgrade et décision admin appartiennent à Compose H08, N5 conditionnel. W02 : S3/HTTPS codé/testé sur S3 local le 24/12 ; réception fournisseur réel et restauration indépendante restant. W04/W05/W11 et W16 selon priorités existantes. W15 repris dans ses deux changements existants.
