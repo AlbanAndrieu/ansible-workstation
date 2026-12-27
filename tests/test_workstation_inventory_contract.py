@@ -43,8 +43,10 @@ FILES = {
 }
 OUTPUTS = {
     "systemctl": "ActiveState=inactive\nUnitFileState=disabled\n",
-    "dpkg-query": "1:10.2p1-2ubuntu3.8",
-    "lsblk": json.dumps({"blockdevices": [{"type": "part", "mountpoints": ["/"]}]}),
+    "dpkg-query": "installed\t1:10.2p1-2ubuntu3.8",
+    "lsblk": json.dumps(
+        {"blockdevices": [{"type": "part", "fstype": "ext4", "mountpoints": ["/"]}]}
+    ),
     "mokutil": "SecureBoot disabled\n",
     "nvidia-smi": "NVIDIA GeForce RTX 2060, 595.71.05\n",
 }
@@ -172,7 +174,37 @@ class SystemInventoryContract(unittest.TestCase):
         self.assertEqual(state["is-active"], "unknown")
         self.assertEqual(state["is-enabled"], "unknown")
         self.assertEqual(storage["secure_boot"], "unknown")
+        self.assertIsNone(storage["luks_device_detected"])
+        self.assertIsNone(storage["dm_crypt_device_detected"])
+        self.assertTrue(all(v is None for v in storage["mounts_present"].values()))
         self.assertIsNone(package)
+
+    def test_residual_package_configuration_is_not_installed(self):
+        for raw, expected in (
+            ("installed\t1.2.3", "1.2.3"),
+            ("config-files\t1.2.3", None),
+            ("unpacked\t1.2.3", None),
+            ("1.2.3", None),
+            ("installed\tinvalid private value", None),
+        ):
+            with self.subTest(raw=raw):
+                with mock.patch.object(tool, "execute", return_value=(raw, "stub")):
+                    value, _ = tool.split(tool.package_version("ufw"))
+                self.assertEqual(value, expected)
+
+    def test_incomplete_block_tree_remains_unknown(self):
+        for raw in (
+            "",
+            "{}",
+            '{"blockdevices": []}',
+            '{"blockdevices": [{}]}',
+            '{"blockdevices": [{"fstype":"crypto_LUKS","children": "bad"}]}',
+        ):
+            with self.subTest(raw=raw):
+                with mock.patch.object(tool, "execute", return_value=(raw, "stub")):
+                    data, _ = tool.split(tool.boot_and_storage())
+                self.assertIsNone(data["luks_device_detected"])
+                self.assertIsNone(data["mounts_present"]["/"])
 
     def test_every_v1_field_has_a_source_and_utc_date(self):
         with (

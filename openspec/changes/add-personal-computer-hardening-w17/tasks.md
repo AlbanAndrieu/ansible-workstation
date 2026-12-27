@@ -3,7 +3,7 @@
 ## 1. Préparation et revue (hors ligne)
 
 - [x] 1.1 [CODE] Réconcilier les dernières PR #75–78, cartographier les 35 contrôles PC-01…PC-35 avec état, preuve, limites, et référencer les lots Wxx déjà reçus dans la [matrice](../../../docs/personal-computers-security-review.md). Base `388e1f02ef7f3ea2ed6ea0656b4149c4b9025880`, 27/12/2026, audit documentaire uniquement.
-- [ ] 1.2 [CODE] Relier les contrôles observables aux inventaires existants et à audit-drift : schéma versionné, statuts normalisés, preuves historiques séparées, tests de sortie absente, permissions insuffisantes, timeout, paquet présent mais service inactif, et absence de données privées. Les contrôles manuels et N/A restent distincts ; pas de second moteur.
+- [x] 1.2 [CODE] Relier les contrôles observables aux inventaires existants et à audit-drift : schéma versionné, statuts normalisés, preuves historiques séparées, tests de sortie absente, permissions insuffisantes, timeout, paquet présent mais service inactif, et absence de données privées. Les contrôles manuels et N/A restent distincts ; pas de second moteur. Projection versionnée et inventaire corrigé ; contrats sur fixtures PASS, runtime NOT_RUN.
 
 ## 2. P0 — delta de sécurité des sauvegardes (dépendance W02 et Compose)
 

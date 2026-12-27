@@ -103,10 +103,29 @@ vérifie que chaque champ en a une. Les commandes passent par
 `is-active`/`is-enabled`.
 
 Équivalence vérifiée le 10/11 sur la station : hors `provenance`, sortie
-identique à celle du collecteur dotfiles. Limites conservées du v1 : un `lsblk`
-en échec donne des montages à `false`, pas `unknown`, et un paquet supprimé dont
-la configuration reste (`rc`) garde sa version. Services, paquets, sysctl et
-montages recoupent ce playbook.
+identique à celle du collecteur dotfiles. Delta W17 : un `lsblk` absent,
+mal formé ou vide rend les observations de stockage inconnues (`null` JSON) ;
+seul un paquet au statut dpkg `installed` reçoit une version, pas un paquet
+supprimé dont la configuration subsiste. Cette distinction ne prouve toujours
+pas la couverture de chiffrement des volumes.
+
+### Projection W17 dans l'audit de dérive
+
+`mise run audit-drift` conserve le contrat `workstation-drift-summary/v1`
+et ses compteurs ; le champ additionnel `personal_computer_hardening`
+(`workstation-personal-computer-hardening/v1`) présente les 35 IDs PC-01…PC-35,
+avec SHA complet (ou `unknown`), horodatage UTC, source, raison et statut.
+Les reçus historiques ne sont que des références à la matrice, jamais des
+observations courantes. Les contrôles manuels restent `NOT_RUN` (source
+`manual`) et le contrôle Windows est `N_A`.
+
+Une exécution Restic récente ne démontre ni la couverture NFS/ZFS ni la
+restauration hors site ; un LUKS détecté ne démontre pas le chiffrement
+de root/home/swap ; Secure Boot prêt à être activé n'est pas activé.
+Les compteurs W09 historiques ne sont pas un score de sécurité W17.
+La projection ne transmet aucun nom d'hôte, valeur brute, identifiant
+de périphérique ou secret. Aucun nouveau collecteur privilégié, politique
+appliquée ni contrôle runtime reçu dans cette passe.
 
 ## Sécurité et limites
 

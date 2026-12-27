@@ -188,10 +188,12 @@ def service_state(unit):
 
 
 def package_version(package):
-    raw, source = execute("dpkg-query", "-W", "-f=${Version}", package)
-    value = raw.strip()
-    valid = re.fullmatch(r"[a-zA-Z0-9.+:~_-]{1,64}", value)
-    return seen(value[:64] if valid else None, source)
+    raw, source = execute(
+        "dpkg-query", "-W", "-f=${db:Status-Status}\t${Version}", package
+    )
+    state, _, value = raw.strip().partition("\t")
+    valid = state == "installed" and re.fullmatch(r"[a-zA-Z0-9.+:~_-]{1,64}", value)
+    return seen(value if valid else None, source)
 
 
 def boot_and_storage():
@@ -202,23 +204,42 @@ def boot_and_storage():
     def visit(items):
         nonlocal luks, mapper
         for item in items:
-            if not isinstance(item, dict):
-                continue
+            if (
+                not isinstance(item, dict)
+                or not isinstance(item.get("type"), str)
+                or not {"fstype", "mountpoints"}.issubset(item)
+                or (item["fstype"] is not None and not isinstance(item["fstype"], str))
+            ):
+                raise ValueError("invalid block device")
             luks |= item.get("fstype") == "crypto_LUKS"
             mapper |= item.get("type") == "crypt"
-            for value in item.get("mountpoints") or []:
+            mountpoints = item.get("mountpoints")
+            children = item.get("children", [])
+            if mountpoints is not None and not isinstance(mountpoints, list):
+                raise ValueError("invalid mountpoints")
+            if not isinstance(children, list):
+                raise ValueError("invalid children")
+            for value in mountpoints or []:
+                if value is not None and not isinstance(value, str):
+                    raise ValueError("invalid mountpoint")
                 if value in MOUNTS:
                     mounts.add(value)
-            visit(item.get("children") or [])
+            visit(children)
 
+    observed = False
     try:
-        visit(json.loads(raw).get("blockdevices", []))
+        devices = json.loads(raw).get("blockdevices")
+        if isinstance(devices, list) and devices:
+            visit(devices)
+            observed = True
     except (ValueError, AttributeError, TypeError, RecursionError):
         pass
     result = {
-        "mounts_present": {m: seen(m in mounts, lsblk) for m in MOUNTS},
-        "luks_device_detected": seen(luks, lsblk),
-        "dm_crypt_device_detected": seen(mapper, lsblk),
+        "mounts_present": {
+            m: seen(m in mounts if observed else None, lsblk) for m in MOUNTS
+        },
+        "luks_device_detected": seen(luks if observed else None, lsblk),
+        "dm_crypt_device_detected": seen(mapper if observed else None, lsblk),
     }
     raw, mokutil = execute("mokutil", "--sb-state")
     secure = raw.lower()
@@ -328,7 +349,7 @@ def main():
     print(
         "Expected mounts:",
         ", ".join(
-            key + "=" + ("yes" if value else "no")
+            key + "=" + ("unknown" if value is None else "yes" if value else "no")
             for key, value in boot["mounts_present"].items()
         ),
     )
