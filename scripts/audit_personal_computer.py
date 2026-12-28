@@ -109,8 +109,15 @@ def drift_controls(checks):
     return result
 
 
-def project(checks, inventory, revision, observed_at):
+def project(checks, inventory, revision, observed_at, backup_coverage=None):
     mapped = inventory_controls(inventory) | drift_controls(checks)
+    # User-supplied receipts can flag gaps but cannot attest W17.2.3.
+    reported = field(backup_coverage, "status")
+    local = field(mapped, 3, "status")
+    if reported == "FAIL" or (reported == "WARN" and local != "FAIL"):
+        mapped[3] = outcome(reported, "backup_coverage_gap_reported", DRIFT)
+    elif reported == "PASS" and local not in ("WARN", "FAIL"):
+        mapped[3] = outcome("NOT_RUN", "backup_receipt_pending_acceptance", DRIFT)
     controls = []
     for number, control_id in enumerate(IDS, start=1):
         if number in MANUAL:
@@ -133,4 +140,5 @@ def project(checks, inventory, revision, observed_at):
         "revision": revision,
         "observed_at": observed_at,
         "controls": controls,
+        "backup_coverage": backup_coverage,
     }

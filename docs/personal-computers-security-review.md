@@ -89,6 +89,12 @@ partielle reste `NOT_RUN` ou `WARN` ; le contrôle manuel et le hors-périmètre
 Windows demeurent distincts. Les résultats actuels de la workstation et du NAS
 restent NOT_RUN ; seule la logique a été testée sur des fixtures synthétiques.
 
+**28/12 — W17.2.1–2.2 CODE :** [inventaire des cinq classes et plan de
+remédiation](backup-coverage-w17.md), intégré à audit-drift. Contrat expurgé
+et plan-only, aucune pièce réelle reçue. Le producteur NAS relève de
+Compose ; W02 et W17.2.3 restent ouverts. La prochaine tâche réalisable
+hors ligne est W17.3.1 (firmware et couverture de chiffrement).
+
 ## Suites
 
 Le backlog nouveau unique est [W17 OpenSpec](../openspec/changes/add-personal-computer-hardening-w17/tasks.md). Les réceptions W02, W04, W05, W11, W15, W16 et H13 restent dans leurs propres changements OpenSpec. Priorité P0 de la sauvegarde et P1 de Secure Boot conservées ; les risques déjà acceptés (W03/W13), le GPU unique, le SSD différé et authd abandonné ne sont pas rouverts. Aucun apply, aucune demande d'action immédiate à l'opérateur. Les travaux NAS sont des dépendances à coordonner avec Compose, non une modification de ce dépôt.

@@ -127,6 +127,14 @@ La projection ne transmet aucun nom d'hôte, valeur brute, identifiant
 de périphérique ou secret. Aucun nouveau collecteur privilégié, politique
 appliquée ni contrôle runtime reçu dans cette passe.
 
+W17.2.1–2.2 ajoutent une projection P0 de cinq classes de sauvegardes et
+des recommandations non exécutables. Le [contrat des preuves et plan
+non destructif](backup-coverage-w17.md) précise les champs, les seuils
+proposés et les responsabilités. Sans pièce expurgée explicite, elles restent
+NOT_RUN ; aucune sonde réseau supplémentaire. Le paramètre optionnel
+`--backup-evidence-stdin` accepte uniquement une pièce JSON bornée ; un PASS
+de la pièce ne ferme pas PC-03 ou les réceptions W02/W17.2.3.
+
 ## Sécurité et limites
 
 - L'audit **n'exécute pas** `workstation.yml` ni de playbook d'apply.

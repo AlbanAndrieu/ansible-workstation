@@ -8,6 +8,7 @@ control IDs, without treating partial signals or historical receipts as PASS.
 """
 
 from __future__ import annotations
+import argparse
 import datetime
 import importlib.util
 import json
@@ -28,6 +29,11 @@ _PERSONAL = importlib.util.spec_from_file_location(
 )
 personal = importlib.util.module_from_spec(_PERSONAL)
 _PERSONAL.loader.exec_module(personal)
+_BACKUP_COVERAGE = importlib.util.spec_from_file_location(
+    "audit_backup_coverage", Path(__file__).with_name("audit_backup_coverage.py")
+)
+backup_coverage = importlib.util.module_from_spec(_BACKUP_COVERAGE)
+_BACKUP_COVERAGE.loader.exec_module(backup_coverage)
 
 ROOT = Path(__file__).resolve().parents[1]
 STATUSES = ("PASS", "WARN", "NOT_RUN", "FAIL")  # worst last
@@ -286,7 +292,7 @@ def commit(runner):
     return revision if re.fullmatch(r"[0-9a-f]{40}", revision) else "unknown"
 
 
-def audit(runner=run, now=None):
+def audit(runner=run, now=None, backup_evidence=None):
     now = now or datetime.datetime.now(datetime.timezone.utc)
     checks = {name: evaluate(name, *rest, runner) for name, *rest in CHECKS}
     for name, collect in COLLECTORS:
@@ -298,6 +304,7 @@ def audit(runner=run, now=None):
     _, inventory = read_report(
         "audit-workstation-inventory.py", ("--format", "json"), runner
     )
+    coverage = backup_coverage.project(backup_evidence, now)
     return {
         "schema": "workstation-drift-summary/v1",
         "read_only": True,
@@ -307,13 +314,27 @@ def audit(runner=run, now=None):
         "counts": counts,
         "checks": checks,
         "personal_computer_hardening": personal.project(
-            checks, inventory, revision, observed_at
+            checks, inventory, revision, observed_at, coverage
         ),
     }
 
 
 def main():
-    report = audit()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--backup-evidence-stdin",
+        action="store_true",
+        help="Read a bounded, redacted W17 backup receipt from stdin; no NAS access",
+    )
+    args = parser.parse_args()
+    evidence = None
+    if args.backup_evidence_stdin:
+        try:
+            raw = sys.stdin.buffer.read(backup_coverage.MAX_EVIDENCE_BYTES + 1)
+        except (AttributeError, OSError):
+            raw = b""
+        evidence = backup_coverage.decode(raw)
+    report = audit(backup_evidence=evidence)
     common.emit(report)
     return 2 if report["overall"] == "FAIL" else 0
 

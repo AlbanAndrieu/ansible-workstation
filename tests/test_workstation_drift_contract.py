@@ -5,6 +5,7 @@ import importlib.util
 import json
 from pathlib import Path
 import unittest
+from unittest import mock
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts/audit-workstation-drift.py"
 spec = importlib.util.spec_from_file_location("drift", SCRIPT)
@@ -286,6 +287,78 @@ class DriftContracts(unittest.TestCase):
             )[0],
             "NOT_RUN",
         )
+
+    def test_backup_evidence_is_additive_and_never_accepted_by_w09(self):
+        receipt = {
+            "schema": mod.backup_coverage.EVIDENCE_SCHEMA,
+            "observed_at": NOW.isoformat(),
+            "revisions": {"workstation": REVISION, "nabla-compose": "2" * 40},
+            "classes": [
+                {"class_id": "nfs_documents", "zfs_state": "unencrypted"},
+            ],
+        }
+        baseline = mod.audit(runner(), NOW)
+        observed = mod.audit(runner(), NOW, backup_evidence=receipt)
+        self.assertEqual(observed["checks"], baseline["checks"])
+        self.assertEqual(observed["counts"], baseline["counts"])
+        self.assertEqual(observed["overall"], baseline["overall"])
+        personal = observed["personal_computer_hardening"]
+        coverage = personal["backup_coverage"]
+        self.assertEqual(coverage["runtime_acceptance"], "NOT_RUN")
+        self.assertEqual(coverage["status"], "FAIL")
+        control = next(c for c in personal["controls"] if c["control_id"] == "PC-03")
+        self.assertEqual(control["status"], "FAIL")
+        self.assertEqual(control["reason"], "backup_coverage_gap_reported")
+
+    def test_complete_supplied_evidence_cannot_override_local_failure_or_accept(self):
+        for state, expected in (
+            ("PASS", "NOT_RUN"),
+            ("WARN", "WARN"),
+            ("FAIL", "FAIL"),
+        ):
+            with self.subTest(state=state):
+                projected = mod.personal.project(
+                    {"backup_restic": {"status": state}},
+                    None,
+                    REVISION,
+                    NOW.isoformat(),
+                    {"status": "PASS"},
+                )
+                pc03 = next(
+                    c for c in projected["controls"] if c["control_id"] == "PC-03"
+                )
+                self.assertEqual(pc03["status"], expected)
+
+    def test_backup_evidence_stdin_is_explicit_bounded_and_invalid_on_read_failure(
+        self,
+    ):
+        for args, read_value, expected in (
+            ([], b"{}", None),
+            (["--backup-evidence-stdin"], b'{"a": 1}', {"a": 1}),
+            (["--backup-evidence-stdin"], OSError(), {}),
+        ):
+            with self.subTest(args=args, read_value=read_value):
+                stdin = mock.Mock()
+                if isinstance(read_value, OSError):
+                    stdin.buffer.read.side_effect = read_value
+                else:
+                    stdin.buffer.read.return_value = read_value
+                with (
+                    mock.patch.object(mod.sys, "argv", ["audit", *args]),
+                    mock.patch.object(mod.sys, "stdin", stdin),
+                    mock.patch.object(
+                        mod, "audit", return_value={"overall": "PASS"}
+                    ) as audit,
+                    mock.patch.object(mod.common, "emit"),
+                ):
+                    self.assertEqual(mod.main(), 0)
+                    audit.assert_called_once_with(backup_evidence=expected)
+                if args:
+                    stdin.buffer.read.assert_called_once_with(
+                        mod.backup_coverage.MAX_EVIDENCE_BYTES + 1
+                    )
+                else:
+                    stdin.buffer.read.assert_not_called()
 
 
 if __name__ == "__main__":
