@@ -44,7 +44,9 @@ def classify(kind: str, bits: int) -> tuple[str, str]:
         "ED25519-SK-CERT",
         "ECDSA-SK-CERT",
     }:
-        return "MODERN", "CLASSICAL_MIGRATION"
+        # Seuil de l'avis ANSSI du 18/12/2026, repris par nabla-compose. OpenSSH
+        # n'offre aucune clé FIDO2 au-dessus de 256 bits : écart à suivre, pas à couper.
+        return "MODERN" if bits >= 384 else "BELOW_ANSSI", "CLASSICAL_MIGRATION"
     # New key formats require review; don't assume PQ safety from a name.
     return "UNKNOWN", "UNKNOWN"
 

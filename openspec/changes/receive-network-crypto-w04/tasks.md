@@ -18,6 +18,25 @@ Les statuts et preuves historiques résident dans la roadmap liée. Ne cocher qu
 | Canari `sshd-pqc-strict.conf` | syntaxe valide, ML-KEM négocié, client classique seul refusé, SHA-1 refusé |
 | Canari `sshd-crypto-policy.conf` | syntaxe valide, ML-KEM négocié, client classique accepté, SHA-1 refusé |
 
+### Correction du 28/12 : clés confrontées à l'ADR 0006 et aux seuils ANSSI
+
+Le relevé du 24/12 classait toute courbe `MODERN`. nabla-compose applique l'avis ANSSI
+du 18/12/2026 : RSA d'au moins 3072 bits, courbes d'au moins 384 bits. L'audit suit
+désormais ce seuil (`BELOW_ANSSI`).
+
+| Clé | Constat | Suite |
+| --- | --- | --- |
+| Deux `ED25519-SK` (YubiKey) | 256 bits | garder : OpenSSH n'a pas de clé FIDO2 plus longue, l'ADR demande de préserver FIDO2 |
+| `id_ed25519` | 256 bits, protégée | repli ; à remplacer quand un type conforme sera accepté partout |
+| `id_rsa` | 2048 bits, **sans phrase secrète**, encore autorisée sur le poste | R2, en premier |
+| ECDSA autorisée | 256 bits | R2 : identifier, puis retirer si inutile |
+| `id_ecc_pty` | 521 bits, certificat expiré le 01/02/2024 | à archiver |
+
+- Aucune signature post-quantique : OpenSSH n'en utilise pas ici, l'ADR la prévoit après
+  interopérabilité. L'échange de clés, lui, est hybride (ML-KEM).
+- L'avis ANSSI n'a pas pu être lu à la source : portée exacte pour Ed25519 **non vérifiée**.
+- NIST IR 8547 : RSA et courbes dépréciés après 2030, abandonnés après 2035.
+
 Canari : `sshd` au premier plan, utilisateur courant, `127.0.0.1:15022`, clé
 d'hôte jetable, aucune clé autorisée, arrêté après l'essai. Le service système
 est resté arrêté (`ssh` désactivé, `ssh.socket` masqué). `RequiredRSASize` et les certificats n'ont pas été éprouvés.
@@ -49,13 +68,17 @@ Critère : `"hybrid": true`. Si `false`, noter l'algorithme et mettre à jour le
 serveur, dans nabla-compose. `NOT_VERIFIED` : hôte injoignable ou refus. Aucun retour
 arrière, rien n'est modifié. Reçu : NOT_RUN.
 
-### R2 — remplacer les deux RSA 2048
+### R2 — retirer `id_rsa` et l'ECDSA autorisée
+
+C'est une seule clé RSA, comptée deux fois (fichier et `authorized_keys`). Sans phrase
+secrète, une copie du fichier suffit à s'en servir : l'en protéger d'abord, sans rien
+casser, avec `ssh-keygen -p -f ~/.ssh/id_rsa`. Puis chercher les serveurs qui l'acceptent.
 
 Précondition : savoir à quoi sert chaque clé, et disposer d'un autre accès
 fonctionnel. Repérer les empreintes dans un terminal privé :
 
 ```bash
-python3 scripts/audit-ssh-crypto.py --include-fingerprints | jq '.keys[] | select(.classical=="BELOW_TARGET")'
+python3 scripts/audit-ssh-crypto.py --include-fingerprints | jq '.keys[] | select(.classical=="BELOW_TARGET" or .algorithm=="ECDSA")'
 ```
 
 Déployer la remplaçante, prouver la connexion, puis seulement retirer l'ancienne.

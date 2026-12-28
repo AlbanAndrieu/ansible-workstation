@@ -14,6 +14,12 @@ Les statuts et preuves historiques résident dans la roadmap liée. Ne cocher qu
   signé par la clé DKMS à enrôler. L'audit ne regardait que le module chargé : un
   noyau sans module signé aurait fait perdre le GPU au redémarrage. Il refuse
   désormais ce cas, Secure Boot actif ou non.
+- Ce que l'audit prouve : la clé qui a signé chaque module est celle du certificat DKMS.
+  Il ne recalcule pas la signature ; le noyau la vérifie au chargement.
+- Blocage attendu, **non éprouvé** : aujourd'hui `sig_enforce` vaut `N`. Avec Secure
+  Boot, `CONFIG_IMA_ARCH_POLICY=y` doit l'imposer. *Lockdown* n'en dépend pas
+  (`CONFIG_LOCK_DOWN_IN_EFI_SECURE_BOOT` absent) : l'ancien critère `[integrity]` était faux.
+- 28/12 : après mise à jour, trois noyaux installés sur trois couverts, le 56 actif.
 - `/etc/crypttab` : trois volumes LUKS, aucun `tpm2-device`. Rien n'y lie le
   déverrouillage au TPM. Les en-têtes LUKS, lisibles par root seul, ne sont pas examinés.
 
@@ -48,8 +54,8 @@ volume LUKS sauvegardé hors du poste (`sudo cryptsetup luksHeaderBackup`), car 
 permet le déverrouillage avec une ancienne phrase et se protège comme un secret.
 Suivre les étapes 4 et 5 de la
 [procédure console](../../../docs/security-workstation.md#secure-boot--procédure-préparée-w05).
-Critères : verdict `secure_boot_on`, `nvidia-smi` répond, les trois volumes s'ouvrent,
-sur le noyau 44 puis le 48. Retour arrière : désactiver Secure Boot dans le firmware.
+Critères : verdict `secure_boot_on`, `sig_enforce` à `Y`, `nvidia-smi` répond, les trois volumes s'ouvrent,
+sur chaque noyau installé. Retour arrière : désactiver Secure Boot dans le firmware.
 Reçu : NOT_RUN.
 
 ### R3 — après chaque nouveau noyau

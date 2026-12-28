@@ -104,7 +104,7 @@ du 28/11 listera encore la suppression de `/opt/ansible`, puis la base roulée r
 État : TPM 2.0, démarrage par `SHIMX64.EFI` (shim signé Microsoft) → GRUB signé → noyau signé
 Canonical ; modules NVIDIA signés par la clé DKMS `/var/lib/shim-signed/mok/MOK.der`
 (SHA-256 `52:E2:D8:89:…:F4:CC`, valable jusqu'en 2120), **non enrôlée**. Seul DKMS construit des
-modules hors arbre ; le 24/12, NVIDIA 595.71.05 est signé pour les deux noyaux installés, 44 et 48
+modules hors arbre ; le 28/12, NVIDIA est signé pour les trois noyaux installés, dont le 56, actif
 (`mise run audit-boot`, [recettes](../openspec/changes/receive-secure-boot-w05/tasks.md)).
 
 À faire à la console, dans l'ordre :
@@ -115,11 +115,13 @@ modules hors arbre ; le 24/12, NVIDIA 595.71.05 est signé pour les deux noyaux 
    *Continue* → *Yes* → mot de passe → *Reboot*.
 3. `mokutil --test-key /var/lib/shim-signed/mok/MOK.der` doit répondre *already enrolled*.
 4. Firmware (F2/Suppr) : Secure Boot **activé**, clés Microsoft standard, CSM désactivé.
-5. Vérifier : `mokutil --sb-state`, `nvidia-smi`, `cat /sys/kernel/security/lockdown`
-   (`[integrity]`), `python3 scripts/audit-boot-integrity.py` → verdict sans action.
+5. Vérifier : `mokutil --sb-state`, `nvidia-smi`, `cat /sys/module/module/parameters/sig_enforce`
+   (`Y` : modules non signés refusés), `python3 scripts/audit-boot-integrity.py` → verdict sans action.
 
-Retour arrière : désactiver Secure Boot dans le firmware. Effets du mode *lockdown integrity* :
-plus de module non signé, de `/dev/mem`, de `kexec` non signé ni d'hibernation.
+Retour arrière : désactiver Secure Boot dans le firmware. Effet attendu :
+plus de module non signé. Le mode *lockdown integrity* (`/dev/mem`, `kexec` non signé, hibernation)
+n'est **pas** activé par Secure Boot sur ce noyau : `CONFIG_LOCK_DOWN_IN_EFI_SECURE_BOOT` en est absent.
+Il se demande à part, par `lockdown=integrity` sur la ligne de commande du noyau.
 Au même redémarrage, candidats `cmdline` à tester : `slab_nomerge init_on_free=1
 page_alloc.shuffle=1 vsyscall=none`. Ensuite seulement, étudier la liaison TPM2/LUKS sur PCR 7,
 après avoir mis en lieu sûr la clé de récupération LUKS.

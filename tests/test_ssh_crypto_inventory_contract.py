@@ -27,6 +27,10 @@ class SshCryptoTest(unittest.TestCase):
         )
         self.assertEqual(
             MODULE.classify("ED25519-SK", 256),
+            ("BELOW_ANSSI", "CLASSICAL_MIGRATION"),
+        )
+        self.assertEqual(
+            MODULE.classify("ECDSA", 384),
             ("MODERN", "CLASSICAL_MIGRATION"),
         )
         self.assertEqual(MODULE.classify("future", 256), ("UNKNOWN", "UNKNOWN"))

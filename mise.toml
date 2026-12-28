@@ -125,7 +125,7 @@ description = "W15/HP-03: rejouer les règles Suricata du labo sur des captures 
 run = "python3 -B scripts/replay-deception-rules.py"
 
 [tasks.check-worker-isolation]
-description = "W16: isolement réel du worker OpenHands du poste (kubectl get, connexions TCP sans donnée), mode workstation explicite"
+description = "W16: isolement réel des deux workers OpenHands (kubectl get, connexions TCP sans donnée), mode workstation explicite"
 run = "python3 -B scripts/check-worker-isolation.py"
 
 [tasks.audit-boot]
