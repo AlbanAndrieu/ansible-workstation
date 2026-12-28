@@ -386,3 +386,7 @@ Cible « Renovate du code source » : [OASIS SARIF 2.1.0 Errata 01](https://docs
 ## DAST agentique — décision du 20/12/2026
 
 DAST-02 : [tâches OpenSpec](../openspec/changes/add-isolated-dast-worker/tasks.md). Préparation documentaire, runtime NOT_RUN. Extension H13/AISEC, PentAGI conditionné à H10/H04; ordre global inchangé. Ne pas rejouer les acquis ni dupliquer les tâches existantes. Strix prioritaire, ZAP/Nuclei conservés. Référence transverse : [portefeuille Compose](https://github.com/AlbanAndrieu/nabla-compose/blob/docs/agentic-dast-openspec/docs/roadmap-portfolio.md).
+
+## CB-03 — Qualification GPU CyberBench (27/12/2026)
+
+P0 préparation synthétique 8B, P1 20B/27B sous capacité prouvée. SPECIFIED ; mesure GPU, exécution locale et acceptation NOT_RUN. [OpenSpec — préflight et critères](../openspec/changes/add-cyberbench-workstation/tasks.md). Runner FastAPI CB-01, routes Compose CB-02 ; aucune réouverture des acquis W11/W16 ou W15/H04, aucune mutation OS ni connexion du guest au plan de confiance.
