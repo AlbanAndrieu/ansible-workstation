@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
 """One read-only drift summary over the existing workstation audits (W09).
 
-It collects nothing itself: each audit script runs once with fixed argv, and
-only its verdict is mapped to PASS, WARN, FAIL or NOT_RUN, with provenance
-(script, exit code, repo commit) and freshness (UTC time). Three small inline
-collectors cover what no audit read yet: GNOME lock (gsettings), last Restic
-backup (systemctl show) and disk usage (statvfs). Anything unreadable is
-NOT_RUN, never PASS.
+Each audit script runs once with fixed argv; existing verdicts, GNOME lock,
+Restic service, disk usage and cleanup timer feed the W09 summary. W17
+projects these observations and the existing system inventory into the 35
+control IDs, without treating partial signals or historical receipts as PASS.
 """
 
 from __future__ import annotations
+import argparse
 import datetime
 import importlib.util
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -24,6 +24,16 @@ _COMMON = importlib.util.spec_from_file_location(
 )
 common = importlib.util.module_from_spec(_COMMON)
 _COMMON.loader.exec_module(common)
+_PERSONAL = importlib.util.spec_from_file_location(
+    "audit_personal_computer", Path(__file__).with_name("audit_personal_computer.py")
+)
+personal = importlib.util.module_from_spec(_PERSONAL)
+_PERSONAL.loader.exec_module(personal)
+_BACKUP_COVERAGE = importlib.util.spec_from_file_location(
+    "audit_backup_coverage", Path(__file__).with_name("audit_backup_coverage.py")
+)
+backup_coverage = importlib.util.module_from_spec(_BACKUP_COVERAGE)
+_BACKUP_COVERAGE.loader.exec_module(backup_coverage)
 
 ROOT = Path(__file__).resolve().parents[1]
 STATUSES = ("PASS", "WARN", "NOT_RUN", "FAIL")  # worst last
@@ -33,6 +43,8 @@ REPORTING_CODES = (0, 2)
 
 def configuration(report, _rc):
     findings = report.get("policy", {}).get("findings", {})
+    if not findings:
+        return "NOT_RUN", {"reason": "policy_findings_missing"}
     broken = sorted(
         name
         for name, f in findings.items()
@@ -70,6 +82,18 @@ def verdict_of(*passing):
     return check
 
 
+def boot_integrity(report, _rc):
+    state = report.get("secure_boot")
+    verdict = report.get("verdict")
+    if state == "enabled" and verdict == "secure_boot_on":
+        return "PASS", {"verdict": verdict}
+    if state in ("disabled", "legacy_bios") or (
+        state == "enabled" and verdict == "secure_boot_on_kernel_without_signed_nvidia"
+    ):
+        return "WARN", {"reason": "boot_integrity_needs_review"}
+    return "NOT_RUN", {"reason": "boot_state_unknown"}
+
+
 def input_capture(report, rc):
     return ("PASS" if rc == 0 else "FAIL"), {"verdict": report.get("verdict")}
 
@@ -78,7 +102,7 @@ CHECKS = (
     ("config_dns", "audit-workstation-configuration.py", ("--json",), configuration),
     ("listeners", "audit-workstation-listeners.py", ("--format", "json"), listeners),
     ("network_filter", "audit-workstation-network.py", ("--format", "json"), network),
-    ("boot", "audit-boot-integrity.py", (), verdict_of("secure_boot_on")),
+    ("boot", "audit-boot-integrity.py", (), boot_integrity),
     ("gnome_input_capture", "audit-input-capture.py", (), input_capture),
     ("openclaw_source", "audit-openclaw-source.py", (), verdict_of()),
 )
@@ -90,12 +114,26 @@ DISK_WARN, DISK_FAIL = 80, 95
 def gnome_lock(runner, _now):
     def get(schema, key):
         rc, out = runner(["/usr/bin/gsettings", "get", schema, key])
-        return out.split()[-1] if rc == 0 and out.split() else None
+        if rc != 0 or not isinstance(out, str):
+            return None
+        value = out.strip()
+        if key == "lock-enabled":
+            return value if value in ("true", "false") else None
+        match = re.fullmatch(r"uint32 ([0-9]{1,10})", value)
+        return match.group(1) if match else None
 
     idle = get("org.gnome.desktop.session", "idle-delay")
     enabled = get("org.gnome.desktop.screensaver", "lock-enabled")
     delay = get("org.gnome.desktop.screensaver", "lock-delay")
-    if None in (idle, enabled, delay):
+    if (
+        idle is None
+        or delay is None
+        or not idle.isdigit()
+        or not delay.isdigit()
+        or enabled not in ("true", "false")
+        or len(idle) > 10
+        or len(delay) > 10
+    ):
         return "NOT_RUN", {"reason": "gsettings_unavailable"}
     seconds = int(idle) + int(delay)
     detail = {"lock_after_seconds": seconds, "lock_enabled": enabled == "true"}
@@ -122,13 +160,15 @@ def backup(runner, now):
         dict(line.partition("=")[::2] for line in out.splitlines()) if rc == 0 else {}
     )
     stamp = props.get("InactiveEnterTimestamp", "").lstrip("@")
-    if not stamp.isdigit():
+    if not stamp.isdigit() or len(stamp) > 12 or not props.get("Result"):
         return "NOT_RUN", {"reason": "no_run_since_boot_or_unit_missing"}
     age = int(now.timestamp()) - int(stamp)
+    if age < 0:
+        return "NOT_RUN", {"reason": "future_backup_timestamp"}
     detail = {"result": props.get("Result"), "age_hours": age // 3600}
     if props.get("Result") != "success":
         return "FAIL", detail
-    # Off-site copy (W02) is not visible from here: PASS covers the TrueNAS repo only.
+    # Only the local service result is visible; no repository or copy proof.
     return ("PASS" if age <= BACKUP_MAX_AGE else "WARN"), detail
 
 
@@ -213,52 +253,88 @@ def run(argv):
     return result.returncode, result.stdout
 
 
-def evaluate(name, script, args, classify, runner):
+def read_report(script, args, runner):
     rc, out = runner(
         [sys.executable, "-I", "-B", str(ROOT / "scripts" / script), *args],
     )
-    entry = {"source": f"scripts/{script}", "exit_code": rc}
     try:
         report = json.loads(out) if rc in REPORTING_CODES else None
-    except ValueError:
+    except (ValueError, TypeError):
         report = None
-    if not isinstance(report, dict):
+    return rc, report if isinstance(report, dict) and report else None
+
+
+def evaluate(name, script, args, classify, runner):
+    rc, report = read_report(script, args, runner)
+    entry = {"source": f"scripts/{script}", "exit_code": rc}
+    if report is None:
         return {
             **entry,
             "status": "NOT_RUN",
             "detail": {"reason": "audit_did_not_report"},
         }
-    status, detail = classify(report, rc)
+    try:
+        status, detail = classify(report, rc)
+    except (AttributeError, KeyError, TypeError, ValueError):
+        return {
+            **entry,
+            "status": "NOT_RUN",
+            "detail": {"reason": "invalid_audit_report"},
+        }
     return {**entry, "status": status, "schema": report.get("schema"), "detail": detail}
 
 
 def commit(runner):
     rc, out = runner(
-        ["/usr/bin/git", "-C", str(ROOT), "rev-parse", "--short=12", "HEAD"],
+        ["/usr/bin/git", "-C", str(ROOT), "rev-parse", "HEAD"],
     )
-    return out.strip() if rc == 0 else "unknown"
+    revision = out.strip() if rc == 0 and isinstance(out, str) else ""
+    return revision if re.fullmatch(r"[0-9a-f]{40}", revision) else "unknown"
 
 
-def audit(runner=run, now=None):
+def audit(runner=run, now=None, backup_evidence=None):
     now = now or datetime.datetime.now(datetime.timezone.utc)
     checks = {name: evaluate(name, *rest, runner) for name, *rest in CHECKS}
     for name, collect in COLLECTORS:
         status, detail = collect(runner, now)
         checks[name] = {"source": "inline", "status": status, "detail": detail}
     counts = {s: sum(c["status"] == s for c in checks.values()) for s in STATUSES}
+    revision = commit(runner)
+    observed_at = now.astimezone(datetime.timezone.utc).isoformat(timespec="seconds")
+    _, inventory = read_report(
+        "audit-workstation-inventory.py", ("--format", "json"), runner
+    )
+    coverage = backup_coverage.project(backup_evidence, now)
     return {
         "schema": "workstation-drift-summary/v1",
         "read_only": True,
-        "generated_at": now.isoformat(timespec="seconds"),
-        "repo_commit": commit(runner),
+        "generated_at": observed_at,
+        "repo_commit": revision[:12],
         "overall": max((c["status"] for c in checks.values()), key=STATUSES.index),
         "counts": counts,
         "checks": checks,
+        "personal_computer_hardening": personal.project(
+            checks, inventory, revision, observed_at, coverage
+        ),
     }
 
 
 def main():
-    report = audit()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--backup-evidence-stdin",
+        action="store_true",
+        help="Read a bounded, redacted W17 backup receipt from stdin; no NAS access",
+    )
+    args = parser.parse_args()
+    evidence = None
+    if args.backup_evidence_stdin:
+        try:
+            raw = sys.stdin.buffer.read(backup_coverage.MAX_EVIDENCE_BYTES + 1)
+        except (AttributeError, OSError):
+            raw = b""
+        evidence = backup_coverage.decode(raw)
+    report = audit(backup_evidence=evidence)
     common.emit(report)
     return 2 if report["overall"] == "FAIL" else 0
 

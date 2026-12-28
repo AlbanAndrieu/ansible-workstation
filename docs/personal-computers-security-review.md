@@ -80,6 +80,21 @@ La machine dédiée ne possède aucune clé privée, YubiKey, montage TrueNAS, s
 
 USBGuard sur la workstation : [langage des règles](https://usbguard.github.io/documentation/rule-language.html). Audit sans série, adresse ni empreinte matérielle dans Git ; politique privée à partir d'un inventaire de confiance, pas de génération puis activation aveugle avec un USB suspect branché. Autoriser seulement interfaces nécessaires (y compris périphériques composites YubiKey et hubs nécessaires), conserver clavier de secours non dépendant de la règle et vérifier saisie LUKS/UEFI, redémarrage et hotplug. VID/PID seuls ne certifient pas un appareil, et USBGuard ne protège pas le pré-boot. Pour USB-C/Thunderbolt/DMA, vérifier matériel/IOMMU séparément. Traiter règles/état du service et automount comme changements distincts ; test négatif stockage/HID non autorisé par fixture ou matériel de recette, pas de dispositif d'injection réel. Journaux expurgés réutilisant auditd/Wazuh/Alloy, sans nouvelle collecte de frappes.
 
+## Projection des contrôles dans audit-drift
+
+Le lot W17 1.2 ajoute la projection versionnée des 35 contrôles à
+`audit-drift` : voir [contrat et limites](audit-workstation.md#projection-w17-dans-laudit-de-dérive).
+Elle ne réévalue pas les preuves historiques de cette matrice. Une observation
+partielle reste `NOT_RUN` ou `WARN` ; le contrôle manuel et le hors-périmètre
+Windows demeurent distincts. Les résultats actuels de la workstation et du NAS
+restent NOT_RUN ; seule la logique a été testée sur des fixtures synthétiques.
+
+**28/12 — W17.2.1–2.2 CODE :** [inventaire des cinq classes et plan de
+remédiation](backup-coverage-w17.md), intégré à audit-drift. Contrat expurgé
+et plan-only, aucune pièce réelle reçue. Le producteur NAS relève de
+Compose ; W02 et W17.2.3 restent ouverts. La prochaine tâche réalisable
+hors ligne est W17.3.1 (firmware et couverture de chiffrement).
+
 ## Suites
 
 Le backlog nouveau unique est [W17 OpenSpec](../openspec/changes/add-personal-computer-hardening-w17/tasks.md). Les réceptions W02, W04, W05, W11, W15, W16 et H13 restent dans leurs propres changements OpenSpec. Priorité P0 de la sauvegarde et P1 de Secure Boot conservées ; les risques déjà acceptés (W03/W13), le GPU unique, le SSD différé et authd abandonné ne sont pas rouverts. Aucun apply, aucune demande d'action immédiate à l'opérateur. Les travaux NAS sont des dépendances à coordonner avec Compose, non une modification de ce dépôt.
