@@ -28,10 +28,16 @@ désormais ce seuil (`BELOW_ANSSI`).
 | --- | --- | --- |
 | Deux `ED25519-SK` (YubiKey) | 256 bits | garder : OpenSSH n'a pas de clé FIDO2 plus longue, l'ADR demande de préserver FIDO2 |
 | `id_ed25519` | 256 bits, protégée | repli ; à remplacer quand un type conforme sera accepté partout |
-| `id_rsa` | 2048 bits, **sans phrase secrète**, encore autorisée sur le poste | R2, en premier |
+| `id_rsa` | 2048 bits, **sans phrase secrète**, encore autorisée sur le poste | **retirée de l'usage le 28/12**, archivée ; fin du retrait en R2 |
 | ECDSA autorisée | 256 bits | R2 : identifier, puis retirer si inutile |
-| `id_ecc_pty` | 521 bits, certificat expiré le 01/02/2024 | à archiver |
+| `id_ecc_pty` | 521 bits, certificat expiré le 01/02/2024 | **retirée de l'usage le 28/12**, archivée |
 
+- **Clés à ne plus utiliser** (décision du propriétaire, 28/12) : `id_rsa` et `id_ecc_pty`.
+  Copie identique, fichiers `.pub` compris, dans `/media/backup/workstation/keys/` (TrueNAS,
+  lecture par le propriétaire seul). `id_rsa` y est en clair : elle n'a pas de phrase secrète.
+  Ce dossier est aussi celui des clés du dépôt Restic : ne pas toucher au fichier au long nom
+  hexadécimal, sans lui les sauvegardes sont illisibles. Restic 0.18.1 ignore les autres fichiers
+  (essai sur un dépôt jetable : `check`, `prune`, restauration).
 - Aucune signature post-quantique : OpenSSH n'en utilise pas ici, l'ADR la prévoit après
   interopérabilité. L'échange de clés, lui, est hybride (ML-KEM).
 - L'avis ANSSI n'a pas pu être lu à la source : portée exacte pour Ed25519 **non vérifiée**.
@@ -83,7 +89,8 @@ python3 scripts/audit-ssh-crypto.py --include-fingerprints | jq '.keys[] | selec
 
 Déployer la remplaçante, prouver la connexion, puis seulement retirer l'ancienne.
 Retour arrière : remettre la ligne publique retirée. Geste du propriétaire
-(rotation de clé). Reçu : NOT_RUN.
+(rotation de clé). Reçu : clés archivées le 28/12. Reste NOT_RUN : retirer `id_rsa` de
+`authorized_keys`, la référence à `id_ecc_pty` de `~/.ssh/config`, puis les fichiers de `~/.ssh`.
 
 ### R3 — frontière LAN (tâche 1.1)
 
