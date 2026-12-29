@@ -56,7 +56,7 @@ Suivre les étapes 4 et 5 de la
 [procédure console](../../../docs/security-workstation.md#secure-boot--procédure-préparée-w05).
 Critères : verdict `secure_boot_on`, `sig_enforce` à `Y`, `nvidia-smi` répond, les trois volumes s'ouvrent,
 sur chaque noyau installé. Retour arrière : désactiver Secure Boot dans le firmware.
-Reçu : NOT_RUN.
+Reçu : NOT_RUN. Le delta [W17.3.1](../../../docs/boot-storage-w17.md) expose sig_enforce et SetupMode sans évaluer une recette réelle ; l'audit ne conclut plus à Secure Boot opérationnel si l'enforcement est inconnu ou désactivé.
 
 ### R3 — après chaque nouveau noyau
 

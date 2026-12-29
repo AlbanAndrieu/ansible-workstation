@@ -35,6 +35,17 @@ class SshCryptoTest(unittest.TestCase):
         )
         self.assertEqual(MODULE.classify("future", 256), ("UNKNOWN", "UNKNOWN"))
 
+    def test_fixed_curve_formats_cannot_become_modern_by_reported_size(self):
+        for algorithm in ("ED25519", "ED25519-SK", "ECDSA-SK", "ED25519-SK-CERT"):
+            self.assertEqual(
+                MODULE.classify(algorithm, 256), ("BELOW_ANSSI", "CLASSICAL_MIGRATION")
+            )
+            self.assertEqual(MODULE.classify(algorithm, 384), ("UNKNOWN", "UNKNOWN"))
+        self.assertEqual(
+            MODULE.classify("ECDSA", 521), ("MODERN", "CLASSICAL_MIGRATION")
+        )
+        self.assertEqual(MODULE.classify("ECDSA", 400), ("UNKNOWN", "UNKNOWN"))
+
     def test_public_fixture_and_symlink(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

@@ -85,13 +85,31 @@ def verdict_of(*passing):
 def boot_integrity(report, _rc):
     state = report.get("secure_boot")
     verdict = report.get("verdict")
-    if state == "enabled" and verdict == "secure_boot_on":
-        return "PASS", {"verdict": verdict}
-    if state in ("disabled", "legacy_bios") or (
-        state == "enabled" and verdict == "secure_boot_on_kernel_without_signed_nvidia"
+    security = personal.boot_security_projection(report.get("boot_security"))
+    detail = {"boot_security": security}
+    if (
+        state == "enabled"
+        and verdict == "secure_boot_on"
+        and security["setup_mode"] == "user"
+        and security["module_signature_enforcement"] == "enabled"
     ):
-        return "WARN", {"reason": "boot_integrity_needs_review"}
-    return "NOT_RUN", {"reason": "boot_state_unknown"}
+        return "PASS", {**detail, "verdict": verdict}
+    if state in ("disabled", "legacy_bios") or (
+        state == "enabled"
+        and (
+            verdict
+            in (
+                "secure_boot_on_kernel_without_signed_nvidia",
+                "secure_boot_on_nvidia_untrusted",
+                "secure_boot_on_setup_mode_inconsistent",
+                "secure_boot_on_signature_enforcement_disabled",
+            )
+            or security["module_signature_enforcement"] == "disabled"
+            or security["setup_mode"] == "setup"
+        )
+    ):
+        return "WARN", {**detail, "reason": "boot_integrity_needs_review"}
+    return "NOT_RUN", {**detail, "reason": "boot_state_or_enforcement_unknown"}
 
 
 def input_capture(report, rc):

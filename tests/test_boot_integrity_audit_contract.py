@@ -26,6 +26,12 @@ def fake_root(root, *, secure_boot=0, enrolled=False, taint=b"POE\n", kernels=("
         f"{efivars}/SecureBoot-{mod.EFI_GLOBAL}",
         b"\x06\x00\x00\x00" + bytes([secure_boot]),
     )
+    write(root, f"{efivars}/SetupMode-{mod.EFI_GLOBAL}", b"\x06\x00\x00\x00\x00")
+    write(
+        root,
+        "sys/module/module/parameters/sig_enforce",
+        b"Y\n" if secure_boot else b"N\n",
+    )
     mok_list = b"\x07\x00\x00\x00header" + (CERT if enrolled else b"canonical-ca")
     write(root, f"{efivars}/MokListRT-{mod.SHIM_LOCK}", mok_list)
     write(root, mod.DKMS_MOK, CERT)
@@ -115,6 +121,80 @@ class BootIntegrityContracts(unittest.TestCase):
             report = mod.audit(Path(d), signed)
         self.assertEqual(report["verdict"], "secure_boot_legacy_bios")
         self.assertEqual(report["nvidia_module"], "not_loaded")
+
+    def test_secure_boot_requires_live_signature_enforcement_and_user_mode(self):
+        for value, expected in (
+            (b"N\n", "secure_boot_on_signature_enforcement_disabled"),
+            (b"?", "secure_boot_on_enforcement_unknown"),
+            (None, "secure_boot_on_enforcement_unknown"),
+        ):
+            with self.subTest(value=value), tempfile.TemporaryDirectory() as d:
+                root = Path(d)
+                fake_root(root, secure_boot=1, taint=b"PO\n")
+                rel = "sys/module/module/parameters/sig_enforce"
+                if value is None:
+                    (root / rel).unlink()
+                else:
+                    write(root, rel, value)
+                report = mod.audit(root, signed)
+                self.assertEqual(report["verdict"], expected)
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            fake_root(root, secure_boot=1, taint=b"PO\n")
+            write(
+                root,
+                f"sys/firmware/efi/efivars/SetupMode-{mod.EFI_GLOBAL}",
+                b"\x00" * 4 + b"\x01",
+            )
+            self.assertEqual(
+                mod.audit(root, signed)["verdict"],
+                "secure_boot_on_setup_mode_inconsistent",
+            )
+
+    def test_dbx_presence_is_not_freshness_and_lockdown_is_separate(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            fake_root(root, secure_boot=1, taint=b"PO\n")
+            write(
+                root,
+                f"sys/firmware/efi/efivars/dbx-{mod.EFI_IMAGE_SECURITY}",
+                b"PRIVATE-MARKER",
+            )
+            write(
+                root,
+                "sys/kernel/security/lockdown",
+                b"[none] integrity confidentiality\n",
+            )
+            report = mod.audit(root, signed)
+            self.assertEqual(report["verdict"], "secure_boot_on")
+            self.assertEqual(report["boot_security"]["lockdown"], "none")
+            self.assertEqual(report["boot_security"]["dbx_presence"], "present")
+            self.assertEqual(report["boot_security"]["dbx_freshness"], "unknown")
+            self.assertNotIn("PRIVATE-MARKER", repr(report))
+
+    def test_invalid_efi_value_and_missing_taint_do_not_pass(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            fake_root(root, secure_boot=1, taint=b"PO\n")
+            (root / "sys/module/nvidia/taint").unlink()
+            report = mod.audit(root, signed)
+            self.assertEqual(report["verdict"], "secure_boot_on_nvidia_unknown")
+            self.assertIsNone(report["nvidia_signature_trusted"])
+            write(
+                root,
+                f"sys/firmware/efi/efivars/SecureBoot-{mod.EFI_GLOBAL}",
+                b"\x00" * 4 + b"\x02",
+            )
+            self.assertEqual(mod.audit(root, signed)["secure_boot"], "unknown")
+
+    def test_unavailable_mok_list_is_unknown_not_unenrolled(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            fake_root(root)
+            (root / f"sys/firmware/efi/efivars/MokListRT-{mod.SHIM_LOCK}").unlink()
+            report = mod.audit(root, signed)
+            self.assertEqual(report["dkms_mok"], "unknown")
+            self.assertEqual(report["verdict"], "secure_boot_off_mok_unknown")
 
     def test_report_holds_no_signer_name_nor_path(self):
         with tempfile.TemporaryDirectory() as d:

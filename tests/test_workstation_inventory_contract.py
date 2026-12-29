@@ -69,6 +69,12 @@ def walk(tree, is_leaf, path=()):
 
 
 class SystemInventoryContract(unittest.TestCase):
+    def setUp(self):
+        # The W17 proc/sysfs reads are independent of legacy fixture data.
+        patch = mock.patch.object(tool, "read_complete", return_value="")
+        patch.start()
+        self.addCleanup(patch.stop)
+
     def test_only_explicit_system_commands_and_fields(self):
         code = SOURCE.read_text()
         for forbidden in (
@@ -97,6 +103,19 @@ class SystemInventoryContract(unittest.TestCase):
             {"systemctl", "dpkg-query", "lsblk", "mokutil", "nvidia-smi"},
         )
         self.assertTrue(all(x.startswith("/") for x in tool.COMMANDS.values()))
+
+    def test_storage_tree_uses_udev_only_and_no_partition_probe(self):
+        with mock.patch.object(tool, "execute", side_effect=fake_execute) as execute:
+            tool.boot_and_storage()
+        execute.assert_any_call(
+            "lsblk",
+            "--json",
+            "--tree",
+            "--properties-by",
+            "udev,none",
+            "--output",
+            "MAJ:MIN,TYPE,FSTYPE,MOUNTPOINTS",
+        )
 
     def test_safe_hardware_labels_are_bounded(self):
         value = tool.safe_label("RTX 2060\nHOSTNAME=secret\x00" + "x" * 200)

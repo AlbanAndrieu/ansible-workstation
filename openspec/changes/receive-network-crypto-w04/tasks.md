@@ -40,8 +40,19 @@ désormais ce seuil (`BELOW_ANSSI`).
   (essai sur un dépôt jetable : `check`, `prune`, restauration).
 - Aucune signature post-quantique : OpenSSH n'en utilise pas ici, l'ADR la prévoit après
   interopérabilité. L'échange de clés, lui, est hybride (ML-KEM).
-- L'avis ANSSI n'a pas pu être lu à la source : portée exacte pour Ed25519 **non vérifiée**.
-- NIST IR 8547 : RSA et courbes dépréciés après 2030, abandonnés après 2035.
+- **29/12, source vérifiée :** [avis ANSSI du 18/12/2026](https://cyber.gouv.fr/actualites/courbes-elliptiques-et-transition-post-quantique/).
+  Il recommande l'augmentation transitoire des paramètres classiques et l'accélération
+  de la transition post-quantique. Le seuil générique ne nomme pas Ed25519 ou FIDO2 :
+  `BELOW_ANSSI` indique un écart de dimensionnement, **pas** une preuve de compromission,
+  une non-conformité réglementaire, une dépréciation OpenSSH ni une autorisation de
+  retirer FIDO2. `--strict` est une gate de rapport opt-in, pas une politique SSH.
+  Préserver la YubiKey et l'accès de secours jusqu'à une alternative réellement reçue.
+- Le calendrier NIST IR 8547 n'a pas été revérifié dans ce lot ; aucune échéance de
+  retrait ne lui est attribuée ici.
+- L'archivage de la clé RSA sans phrase secrète n'est pas une preuve de révocation ni
+  de chiffrement. Lors de R2, vérifier tous les accès, conserver une sauvegarde
+  chiffrée indépendante et séparer les archives SSH du dépôt Restic sans toucher
+  aux clés Restic. Migration et vérification réelles NOT_RUN.
 
 Canari : `sshd` au premier plan, utilisateur courant, `127.0.0.1:15022`, clé
 d'hôte jetable, aucune clé autorisée, arrêté après l'essai. Le service système
