@@ -83,14 +83,44 @@
   become: false
   tags: configure, ai_tools
 
-# L'ancien Gateway local prendrait le port 18789 du tunnel : le garder arrêté (rollback manuel seulement).
-- name: ai_tools | Keep the legacy local OpenClaw Gateway stopped and disabled
+# L'ancien Gateway local prendrait le port 18789 du tunnel et ne lit plus ~/.openclaw/state (schéma 42).
+# Masqué plutôt qu'absent : nabla-openclaw reconnaît la Workstation à cette unité loaded ou masked.
+- name: ai_tools | Remove the legacy local OpenClaw Gateway unit files
+  ansible.builtin.file:
+    path: "{{ lookup('env', 'HOME') }}/.config/systemd/user/{{ item }}"
+    state: absent
+  loop:
+    - openclaw-gateway.service.bak
+    - openclaw-gateway.service.d
+  when: ansible_os_family == 'Debian' and ai_tools_enabled
+  become: false
+  tags: service, ai_tools
+
+- name: ai_tools | Check whether the legacy OpenClaw Gateway unit is already masked
+  ansible.builtin.stat:
+    path: "{{ lookup('env', 'HOME') }}/.config/systemd/user/openclaw-gateway.service"
+  register: openclaw_legacy_unit
+  when: ansible_os_family == 'Debian' and ai_tools_enabled
+  become: false
+  tags: service, ai_tools
+
+# systemctl mask refuse un vrai fichier d'unité dans ce répertoire : le retirer d'abord.
+- name: ai_tools | Remove the legacy OpenClaw Gateway unit file before masking it
+  ansible.builtin.file:
+    path: "{{ openclaw_legacy_unit.stat.path }}"
+    state: absent
+  when:
+    - ansible_os_family == 'Debian' and ai_tools_enabled
+    - openclaw_legacy_unit.stat.exists and not openclaw_legacy_unit.stat.islnk
+  become: false
+  tags: service, ai_tools
+
+- name: ai_tools | Mask the legacy local OpenClaw Gateway
   ansible.builtin.systemd_service:
     name: openclaw-gateway
-    state: stopped
-    enabled: false
+    masked: true
+    daemon_reload: true
     scope: user
   when: ansible_os_family == 'Debian' and ai_tools_enabled
   become: false
-  failed_when: false
   tags: service, ai_tools
