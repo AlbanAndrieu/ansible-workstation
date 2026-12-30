@@ -66,8 +66,8 @@ Le script et ses tests sont des preuves de code uniquement ; aucune
 réception W16 NOT_RUN.
 
 Mesure du 24/12/2026 : GPU unique et partagé avec le bureau, donc workers CPU sans
-passthrough. `mise run check-worker-isolation` contrôle l'isolement réel du worker
-en service ([preuves W16](../openspec/changes/receive-factory-capacity-w16/tasks.md)).
+passthrough. `mise run check-worker-isolation` contrôle l'isolement réel des
+deux workers OpenHands ([preuves W16](../openspec/changes/receive-factory-capacity-w16/tasks.md)).
 
 ## W15 / DAST-02 — capacité Strix
 

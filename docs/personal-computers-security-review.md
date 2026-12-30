@@ -92,8 +92,7 @@ restent NOT_RUN ; seule la logique a été testée sur des fixtures synthétique
 **28/12 — W17.2.1–2.2 CODE :** [inventaire des cinq classes et plan de
 remédiation](backup-coverage-w17.md), intégré à audit-drift. Contrat expurgé
 et plan-only, aucune pièce réelle reçue. Le producteur NAS relève de
-Compose ; W02 et W17.2.3 restent ouverts. La prochaine tâche réalisable
-hors ligne est W17.3.1 (firmware et couverture de chiffrement).
+Compose ; W02 et W17.2.3 restent ouverts. **29/12 — W17.3.1 CODE :** [audit du démarrage et des volumes](boot-storage-w17.md) ; preuve W05 et recette W17.3.2 non reçues. Prochain delta hors ligne : W17.4.1 USB/automount.
 
 ## Suites
 

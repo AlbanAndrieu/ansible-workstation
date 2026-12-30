@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""W16 : isolement réel du worker OpenHands du poste (spécification du pod et réseau).
+"""W16 : isolement réel des workers OpenHands (spécification du pod et réseau).
 
 Lecture seule : `kubectl get`, puis des connexions TCP sans donnée ouvertes depuis
 le pod. Chaque cible interdite est d'abord jointe depuis le poste : une cible
@@ -16,7 +16,9 @@ import subprocess
 import sys
 
 NAMESPACE = "openhands"
-SELECTOR = "app.kubernetes.io/name=agent-server,nabla.io/worker=taloswkws"
+SELECTOR = "app.kubernetes.io/name=agent-server,nabla.io/worker"
+# Un worker attendu mais absent est signalé, jamais ignoré.
+WORKERS = {"taloswkws", "taloswk02"}
 CONTAINER = "agent-server"
 ALLOWED = {"litellm": ("172.17.0.24", 4000), "github": ("github.com", 443)}
 DENIED = {
@@ -110,38 +112,66 @@ def kubectl(*args: str, stdin: str | None = None) -> str:
     ).stdout
 
 
+def check_worker(pod: dict, from_host: dict) -> dict:
+    targets = json.dumps({**ALLOWED, **DENIED})
+    command = ("--", "python3", "-", targets)
+    name = pod["metadata"]["name"]
+    try:
+        output = kubectl("exec", "-i", name, "-c", CONTAINER, *command, stdin=PROBE)
+        network = network_verdict(from_host, json.loads(output))
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        network = {"status": "NOT_RUN", "reason": type(error).__name__}
+    findings = spec_findings(pod)
+    return {
+        "status": "FAIL" if findings else network["status"],
+        "node": pod["spec"].get("nodeName"),
+        "spec_findings": findings,
+        "network": network,
+    }
+
+
+def overall(workers: dict) -> str:
+    """Le pire état l'emporte : un worker sain n'en couvre pas un autre."""
+    states = {worker["status"] for worker in workers.values()}
+    order = ("FAIL", "NOT_PROVEN", "NOT_RUN")
+    return next((state for state in order if state in states), "PASS")
+
+
 def main() -> int:
     if os.environ.get("AGENT_EXECUTION_MODE") != "workstation":
         print(json.dumps({"overall": "NOT_RUN", "reason": "workstation_mode_required"}))
         return 2
     try:
         pods = json.loads(kubectl("get", "pods", "-l", SELECTOR, "-o", "json"))["items"]
-        running = [p for p in pods if p["status"]["phase"] == "Running"]
-        if len(running) != 1:
-            raise ValueError("one running worker expected")
-        pod = running[0]
-        targets = json.dumps({**ALLOWED, **DENIED})
-        command = ("--", "python3", "-", targets)
-        name = pod["metadata"]["name"]
-        output = kubectl("exec", "-i", name, "-c", CONTAINER, *command, stdin=PROBE)
-        from_pod = json.loads(output)
     except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
         # Le message de kubectl peut citer le cluster : seul le type est publié.
         reason = type(error).__name__
         print(json.dumps({"overall": "NOT_RUN", "reason": reason}))
         return 2
-    findings = spec_findings(pod)
-    network = network_verdict(reachable(DENIED), from_pod)
-    overall = "FAIL" if findings else network["status"]
+    missing = {"status": "NOT_RUN", "reason": "one_running_pod_expected"}
+    from_host = reachable(DENIED)
+    workers = {}
+    for worker in sorted(
+        WORKERS | {p["metadata"]["labels"]["nabla.io/worker"] for p in pods},
+    ):
+        # Un pod en cours d'arrêt garde la phase Running.
+        running = [
+            p
+            for p in pods
+            if p["metadata"]["labels"]["nabla.io/worker"] == worker
+            and p["status"]["phase"] == "Running"
+            and "deletionTimestamp" not in p["metadata"]
+        ]
+        one = len(running) == 1
+        workers[worker] = check_worker(running[0], from_host) if one else missing
+    verdict = overall(workers)
     report = {
-        "schema": "nabla.worker-isolation.v1",
-        "overall": overall,
-        "node": pod["spec"].get("nodeName"),
-        "spec_findings": findings,
-        "network": network,
+        "schema": "nabla.worker-isolation.v2",
+        "overall": verdict,
+        "workers": workers,
     }
     print(json.dumps(report, indent=2))
-    return 0 if overall == "PASS" else 2
+    return 0 if verdict == "PASS" else 2
 
 
 if __name__ == "__main__":

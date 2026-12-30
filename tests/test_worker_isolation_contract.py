@@ -1,7 +1,10 @@
 """Tests hermétiques W16 : ni cluster ni réseau."""
 
 import copy
+import contextlib
 import importlib.util
+import io
+import json
 from pathlib import Path
 import unittest
 from unittest.mock import patch
@@ -82,6 +85,57 @@ class WorkerIsolation(unittest.TestCase):
         self.assertEqual(dead["status"], "NOT_PROVEN")
         down = mod.network_verdict({**UP, "truenas_ssh": False}, ISOLATED)
         self.assertEqual(down["status"], "NOT_PROVEN")
+
+    def run_main(self, pods, probe):
+        def kubectl(*args, stdin=None):
+            return json.dumps({"items": pods}) if args[0] == "get" else probe(args[2])
+
+        out = io.StringIO()
+        with (
+            patch.dict(mod.os.environ, {"AGENT_EXECUTION_MODE": "workstation"}),
+            patch.object(mod, "kubectl", kubectl),
+            patch.object(mod, "reachable", return_value=UP),
+            contextlib.redirect_stdout(out),
+        ):
+            code = mod.main()
+        report = json.loads(out.getvalue())
+        states = {k: v["status"] for k, v in report["workers"].items()}
+        return code, report["overall"], states
+
+    def test_every_worker_is_checked(self):
+        def pod(worker, **metadata):
+            labels = {"nabla.io/worker": worker}
+            return {
+                **copy.deepcopy(POD),
+                "metadata": {"name": worker, "labels": labels, **metadata},
+                "status": {"phase": "Running"},
+            }
+
+        def isolated(name):
+            return json.dumps(ISOLATED)
+
+        def leaking(name):
+            return json.dumps({**ISOLATED, "router": name == "taloswk02"})
+
+        def broken(name):
+            if name == "taloswk02":
+                raise mod.subprocess.SubprocessError
+            return json.dumps(ISOLATED)
+
+        both = [pod("taloswkws"), pod("taloswk02")]
+        stopping = pod("taloswk02", deletionTimestamp="2026-12-28T00:00:00Z")
+        for pods, probe, code, verdict, second in (
+            (both, isolated, 0, "PASS", "PASS"),
+            (both, leaking, 2, "FAIL", "FAIL"),
+            (both, broken, 2, "NOT_RUN", "NOT_RUN"),
+            (both[:1], isolated, 2, "NOT_RUN", "NOT_RUN"),
+            ([both[0], stopping], isolated, 2, "NOT_RUN", "NOT_RUN"),
+        ):
+            with self.subTest(probe=probe.__name__, pods=len(pods), verdict=verdict):
+                self.assertEqual(
+                    self.run_main(pods, probe),
+                    (code, verdict, {"taloswkws": "PASS", "taloswk02": second}),
+                )
 
     def test_offline_mode_never_calls_kubectl(self):
         with (

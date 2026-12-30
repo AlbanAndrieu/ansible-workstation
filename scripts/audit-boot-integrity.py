@@ -8,6 +8,7 @@ LUKS key slots (TPM binding) need root and are not examined.
 
 from __future__ import annotations
 import importlib.util
+import re
 from pathlib import Path
 
 _COMMON = importlib.util.spec_from_file_location(
@@ -18,40 +19,93 @@ common = importlib.util.module_from_spec(_COMMON)
 _COMMON.loader.exec_module(common)
 
 EFI_GLOBAL = "8be4df61-93ca-11d2-aa0d-00e098032b8c"
+EFI_IMAGE_SECURITY = "d719b2cb-3d3a-4596-a3bc-dad00e67656f"
 SHIM_LOCK = "605dab50-e046-4300-abb6-3dd810dd8b23"
 DKMS_MOK = "var/lib/shim-signed/mok/MOK.der"
 # Kernel taint bits (Documentation/admin-guide/tainted-kernels.rst).
 TAINT_FLAGS = {0: "P", 12: "O", 13: "E"}
+UNKNOWN = "unknown"
 
 
-def read(path):
+def read(path, limit=1024 * 1024):
     try:
-        return path.read_bytes()
+        with path.open("rb") as stream:
+            raw = stream.read(limit + 1)
+        return raw if len(raw) <= limit else None
     except OSError:
         return None
 
 
-def secure_boot(root):
-    if not (root / "sys/firmware/efi").is_dir():
-        return "legacy_bios"
-    # efivarfs: 4 attribute bytes, then the 1-byte value.
-    raw = read(root / f"sys/firmware/efi/efivars/SecureBoot-{EFI_GLOBAL}")
-    if raw is None or len(raw) != 5:
+def presence(path):
+    try:
+        path.stat()
+        return "present"
+    except FileNotFoundError:
+        return "absent"
+    except OSError:
         return "unknown"
-    return "enabled" if raw[4] == 1 else "disabled"
+
+
+def efi_flag(root, name):
+    raw = read(root / f"sys/firmware/efi/efivars/{name}-{EFI_GLOBAL}", 5)
+    if raw is None or len(raw) != 5 or raw[4] not in (0, 1):
+        return None
+    return raw[4]
+
+
+def secure_boot(root):
+    efi = presence(root / "sys/firmware/efi")
+    if efi == "absent":
+        return "legacy_bios"
+    if efi != "present":
+        return "unknown"
+    state = efi_flag(root, "SecureBoot")
+    return {1: "enabled", 0: "disabled"}.get(state, "unknown")
+
+
+def boot_security(root):
+    setup = efi_flag(root, "SetupMode")
+    raw = read(root / "sys/kernel/security/lockdown", 256)
+    mode = UNKNOWN
+    if raw:
+        matches = re.findall(rb"\[(none|integrity|confidentiality)\]", raw)
+        if len(matches) == 1:
+            mode = matches[0].decode("ascii")
+    raw = read(root / "sys/module/module/parameters/sig_enforce", 8)
+    enforcement = {b"Y": "enabled", b"N": "disabled"}.get(
+        raw.strip() if raw else None, UNKNOWN
+    )
+    efivars = root / "sys/firmware/efi/efivars"
+    dbx = (
+        presence(efivars / f"dbx-{EFI_IMAGE_SECURITY}")
+        if presence(efivars) == "present"
+        else UNKNOWN
+    )
+    return {
+        "setup_mode": {0: "user", 1: "setup"}.get(setup, UNKNOWN),
+        "dbx_presence": dbx,
+        "dbx_freshness": UNKNOWN,
+        "lockdown": mode,
+        "module_signature_enforcement": enforcement,
+        "grub_edit_protection": "not_examined",
+        "external_boot_policy": "not_examined",
+        "firmware_update_support": "not_examined",
+    }
 
 
 def tpm(root):
     raw = read(root / "sys/class/tpm/tpm0/tpm_version_major")
     if raw is None:
-        return "absent"
+        return (
+            "absent" if presence(root / "sys/class/tpm/tpm0") == "absent" else UNKNOWN
+        )
     return {b"2": "2.0", b"1": "1.2"}.get(raw.strip(), "unknown")
 
 
 def dkms_mok(root):
     der = read(root / DKMS_MOK)
     if not der:
-        return "missing"
+        return "missing" if presence(root / DKMS_MOK) == "absent" else UNKNOWN
     # The enrolled DER certificates sit verbatim in the EFI signature lists.
     lists = [
         read(p)
@@ -60,13 +114,21 @@ def dkms_mok(root):
             *(root / "sys/firmware/efi/mok-variables").glob("MokListRT*"),
         )
     ]
-    return "enrolled" if any(der in (raw or b"") for raw in lists) else "not_enrolled"
+    if any(der in (raw or b"") for raw in lists):
+        return "enrolled"
+    return "not_enrolled" if lists and all(raw for raw in lists) else UNKNOWN
 
 
 def nvidia(root, run):
-    if not (root / "sys/module/nvidia").is_dir():
-        return {"nvidia_module": "not_loaded"}
-    taint = (read(root / "sys/module/nvidia/taint") or b"").decode("ascii", "replace")
+    module = presence(root / "sys/module/nvidia")
+    if module != "present":
+        return {"nvidia_module": "not_loaded" if module == "absent" else UNKNOWN}
+    raw_taint = read(root / "sys/module/nvidia/taint", 64)
+    taint = (
+        raw_taint.decode("ascii").strip()
+        if raw_taint is not None and re.fullmatch(rb"[A-Z]*\n", raw_taint)
+        else None
+    )
     status, signer = run(["/usr/sbin/modinfo", "-F", "signer", "nvidia"])
     if status != "ok":
         signature = "unknown"
@@ -76,7 +138,11 @@ def nvidia(root, run):
         "nvidia_module": "loaded",
         "nvidia_signature": signature,
         # E: the kernel could not verify the signature against a trusted key.
-        "nvidia_signature_trusted": "E" not in taint,
+        "nvidia_signature_trusted": (
+            "E" not in taint
+            if taint is not None and re.fullmatch(r"[A-Z]*", taint)
+            else None
+        ),
     }
 
 
@@ -117,17 +183,44 @@ def verdict(report):
     uses_nvidia = report["nvidia_module"] == "loaded" or kernels["signed_by_dkms_key"]
     covered = 0 < kernels["installed"] == kernels["signed_by_dkms_key"]
     if state == "enabled":
+        if report["nvidia_module"] == UNKNOWN:
+            return "secure_boot_on_nvidia_unknown"
         if uses_nvidia and not covered:
             return "secure_boot_on_kernel_without_signed_nvidia"
+        if report["nvidia_module"] == "loaded":
+            if (
+                report["nvidia_signature"] == "unsigned"
+                or report["nvidia_signature_trusted"] is False
+            ):
+                return "secure_boot_on_nvidia_untrusted"
+            if (
+                report["nvidia_signature"] != "signed"
+                or report["nvidia_signature_trusted"] is None
+            ):
+                return "secure_boot_on_nvidia_unknown"
+        security = report["boot_security"]
+        if security["setup_mode"] == "setup":
+            return "secure_boot_on_setup_mode_inconsistent"
+        if security["module_signature_enforcement"] == "disabled":
+            return "secure_boot_on_signature_enforcement_disabled"
+        if (
+            security["setup_mode"] != "user"
+            or security["module_signature_enforcement"] != "enabled"
+        ):
+            return "secure_boot_on_enforcement_unknown"
         return "secure_boot_on"
     if state != "disabled":
         return f"secure_boot_{state}"
-    if report["nvidia_module"] == "not_loaded":
+    if report["nvidia_module"] == UNKNOWN:
+        return "secure_boot_off_nvidia_unknown"
+    if report["nvidia_module"] == "not_loaded" and not uses_nvidia:
         return "secure_boot_off_ready_to_enable"
-    if report["nvidia_signature"] != "signed":
+    if report["nvidia_module"] == "loaded" and report["nvidia_signature"] != "signed":
         return "secure_boot_off_nvidia_not_signed"
     if not covered:
         return "secure_boot_off_kernel_without_signed_nvidia"
+    if report["dkms_mok"] == UNKNOWN:
+        return "secure_boot_off_mok_unknown"
     if report["dkms_mok"] != "enrolled":
         return "secure_boot_off_enroll_dkms_key_first"
     return "secure_boot_off_ready_to_enable"
@@ -142,6 +235,7 @@ def audit(root=Path("/"), runner=run):
         "schema": "workstation-boot-integrity/v2",
         "read_only": True,
         "secure_boot": secure_boot(root),
+        "boot_security": boot_security(root),
         "tpm": tpm(root),
         "dkms_mok": dkms_mok(root),
         "kernel_taint": kernel_taint(root),

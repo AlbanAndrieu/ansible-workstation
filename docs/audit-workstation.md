@@ -135,6 +135,10 @@ NOT_RUN ; aucune sonde réseau supplémentaire. Le paramètre optionnel
 `--backup-evidence-stdin` accepte uniquement une pièce JSON bornée ; un PASS
 de la pièce ne ferme pas PC-03 ou les réceptions W02/W17.2.3.
 
+Le delta W17.3.1 ajoute [boot et couverture des volumes](boot-storage-w17.md) :
+ascendance LUKS, swap, reprise hibernation, SetupMode, DBX et enforcement.
+Les signaux restent partiels et ne constituent pas une recette runtime.
+
 ## Sécurité et limites
 
 - L'audit **n'exécute pas** `workstation.yml` ni de playbook d'apply.

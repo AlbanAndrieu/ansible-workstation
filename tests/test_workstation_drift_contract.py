@@ -37,7 +37,14 @@ REPORTS = {
     ),
     "audit-boot-integrity.py": (
         0,
-        {"secure_boot": "enabled", "verdict": "secure_boot_on"},
+        {
+            "secure_boot": "enabled",
+            "verdict": "secure_boot_on",
+            "boot_security": {
+                "setup_mode": "user",
+                "module_signature_enforcement": "enabled",
+            },
+        },
     ),
     "audit-workstation-inventory.py": (
         0,
@@ -359,6 +366,55 @@ class DriftContracts(unittest.TestCase):
                     )
                 else:
                     stdin.buffer.read.assert_not_called()
+
+    def test_w17_boot_without_enforcement_never_passes(self):
+        for security, expected in (
+            ({"setup_mode": "user"}, "NOT_RUN"),
+            (
+                {"setup_mode": "user", "module_signature_enforcement": "disabled"},
+                "WARN",
+            ),
+            (
+                {"setup_mode": "setup", "module_signature_enforcement": "enabled"},
+                "WARN",
+            ),
+        ):
+            with self.subTest(security=security):
+                report = mod.audit(
+                    runner(
+                        {
+                            "audit-boot-integrity.py": (
+                                0,
+                                {
+                                    "secure_boot": "enabled",
+                                    "verdict": "secure_boot_on",
+                                    "boot_security": security,
+                                },
+                            ),
+                        }
+                    ),
+                    NOW,
+                )
+                self.assertEqual(report["checks"]["boot"]["status"], expected)
+
+    def test_w17_storage_projection_is_redacted_and_partial_not_pass(self):
+        inv = json.loads(json.dumps(REPORTS["audit-workstation-inventory.py"][1]))
+        inv["storage_and_boot"]["coverage"] = {
+            "schema": "workstation-storage-coverage/v1",
+            "mounts": {
+                "root": {"state": "luks_ancestor_observed", "scope": "exact_mount"},
+                "home": {"state": PRIVATE, "scope": PRIVATE},
+                "data": {"state": "no_luks_in_visible_chain", "scope": "exact_mount"},
+            },
+            "hibernation": {"resume_device": PRIVATE, "resume_storage": PRIVATE},
+        }
+        report = mod.audit(runner({"audit-workstation-inventory.py": (0, inv)}), NOW)
+        w17 = report["personal_computer_hardening"]
+        pc02 = next(c for c in w17["controls"] if c["control_id"] == "PC-02")
+        self.assertEqual(pc02["status"], "WARN")
+        self.assertEqual(w17["storage_coverage"]["mounts"]["home"]["state"], "unknown")
+        self.assertEqual(w17["storage_coverage"]["runtime_acceptance"], "NOT_RUN")
+        self.assertNotIn(PRIVATE, json.dumps(w17))
 
 
 if __name__ == "__main__":

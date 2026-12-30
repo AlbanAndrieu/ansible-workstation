@@ -36,15 +36,23 @@ def classify(kind: str, bits: int) -> tuple[str, str]:
         return "WEAK", "CLASSICAL_MIGRATION"
     if kind in {
         "ED25519",
-        "ECDSA",
         "ED25519-SK",
         "ECDSA-SK",
         "ED25519-CERT",
-        "ECDSA-CERT",
         "ED25519-SK-CERT",
         "ECDSA-SK-CERT",
     }:
-        return "MODERN", "CLASSICAL_MIGRATION"
+        # Fixed 256-bit formats: a larger reported size is not a valid format.
+        # FIDO2 stays usable; this inventory is not an authorization policy.
+        return (
+            ("BELOW_ANSSI", "CLASSICAL_MIGRATION")
+            if bits == 256
+            else ("UNKNOWN", "UNKNOWN")
+        )
+    if kind in {"ECDSA", "ECDSA-CERT"}:
+        if bits not in (256, 384, 521):
+            return "UNKNOWN", "UNKNOWN"
+        return "MODERN" if bits >= 384 else "BELOW_ANSSI", "CLASSICAL_MIGRATION"
     # New key formats require review; don't assume PQ safety from a name.
     return "UNKNOWN", "UNKNOWN"
 
@@ -138,6 +146,13 @@ def inventory(home: Path, host_dir: Path, fingerprints: bool = False) -> dict:
         "errors": errors,
         "not_ssh_files": other,
         "counts": counts,
+        "classical_policy": {
+            "reference": "ANSSI-2026-12-18",
+            "rsa_target_bits": 3072,
+            "curve_target_bits": 384,
+            "purpose": "transitional_advisory",
+            "authorization_policy": False,
+        },
         "keys": entries,
         "negotiation_verified": False,
         "authorization_verified": False,

@@ -24,10 +24,16 @@ _COMMON = importlib.util.spec_from_file_location(
 )
 common = importlib.util.module_from_spec(_COMMON)
 _COMMON.loader.exec_module(common)
+_STORAGE = importlib.util.spec_from_file_location(
+    "audit_storage_coverage", Path(__file__).with_name("audit_storage_coverage.py")
+)
+storage_coverage = importlib.util.module_from_spec(_STORAGE)
+_STORAGE.loader.exec_module(storage_coverage)
 
 SCHEMA = "workstation-system-inventory/v1"
 SERVICES = (
     "apparmor.service",
+    "fwupd.service",
     "ufw.service",
     "nftables.service",
     "ssh.service",
@@ -48,6 +54,9 @@ PACKAGES = (
     "unattended-upgrades",
     "cryptsetup",
     "fwupd",
+    "mokutil",
+    "sbsigntool",
+    "tpm2-tools",
     "intel-microcode",
     "amd64-microcode",
 )
@@ -124,6 +133,10 @@ def read(path, limit=4096):
         return ""
 
 
+def read_complete(path, limit=4096):
+    return storage_coverage.read_text(path, limit)
+
+
 def execute(tool, *args):
     """Return ``(stdout, source)``; stdout is empty unless the command succeeded."""
     argv = (COMMANDS[tool], *args)
@@ -197,7 +210,28 @@ def package_version(package):
 
 
 def boot_and_storage():
-    raw, lsblk = execute("lsblk", "--json", "--output", "TYPE,FSTYPE,MOUNTPOINTS")
+    raw, lsblk = execute(
+        "lsblk",
+        "--json",
+        "--tree",
+        "--properties-by",
+        "udev,none",
+        "--output",
+        "MAJ:MIN,TYPE,FSTYPE,MOUNTPOINTS",
+    )
+    coverage = storage_coverage.project(
+        raw,
+        read_complete("/proc/self/mountinfo", storage_coverage.LIMIT),
+        read_complete("/proc/swaps", storage_coverage.LIMIT),
+        read_complete("/sys/power/state"),
+        read_complete("/sys/power/resume"),
+    )
+
+    def observed_tree(value):
+        if isinstance(value, dict):
+            return {key: observed_tree(item) for key, item in value.items()}
+        return seen(value, "lsblk tree; proc mount/swap metadata; sysfs power")
+
     mounts = set()
     luks, mapper = False, False
 
@@ -239,6 +273,7 @@ def boot_and_storage():
             m: seen(m in mounts if observed else None, lsblk) for m in MOUNTS
         },
         "luks_device_detected": seen(luks if observed else None, lsblk),
+        "coverage": observed_tree(coverage),
         "dm_crypt_device_detected": seen(mapper if observed else None, lsblk),
     }
     raw, mokutil = execute("mokutil", "--sb-state")

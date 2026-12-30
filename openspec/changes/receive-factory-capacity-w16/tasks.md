@@ -25,6 +25,10 @@ Les statuts et preuves historiques résident dans la roadmap liée. Ne cocher qu
 | Isolement du worker | PASS : sans root, sans capacité, racine en lecture seule, sans jeton Kubernetes, sans GPU |
 | Réseau du worker | LiteLLM et GitHub joignables ; poste, TrueNAS, routeur et reste d'internet refusés, chaque cible répondant bien depuis le poste |
 
+Le 24/12, l'isolement ne portait que sur `taloswkws`. Depuis le 28/12, le contrôle exige
+les deux workers OpenHands et rend le pire des deux états : **PASS** pour `taloswkws` et
+`taloswk02`. Il ne couvre ni `openhands-0`, ni les devbox OpenClaw, ni la VM Déception.
+
 ## Décision contestée, défaut retenu
 
 `OWNER_REVIEW_REQUIRED` n'a plus lieu d'attendre : avec un seul GPU, qui porte

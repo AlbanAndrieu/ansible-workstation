@@ -13,7 +13,7 @@
 
 ## 3. P1 — delta boot/stockage (dépendance W05)
 
-- [ ] 3.1 [CODE] Étendre l'audit existant aux signaux accessibles en lecture seule : firmware/LVFS, Secure Boot/Setup Mode et lockdown/dbx, protection GRUB/boot externe (inconnu si inaccessible), topologie de chiffrement root/home/data/swap/hibernation. Évaluer mokutil, sbsigntool, cryptsetup, tpm2-tools, fwupd déjà inventorié ; pas d'install redondante. Tests de couverture et d'erreurs sans lecture de clés, partitions réelles ou identifiants.
+- [x] 3.1 [CODE] Étendre l'audit existant aux signaux accessibles en lecture seule : firmware/LVFS, Secure Boot/Setup Mode et lockdown/dbx, protection GRUB/boot externe (inconnu si inaccessible), topologie de chiffrement root/home/data/swap/hibernation. Évaluer mokutil, sbsigntool, cryptsetup, tpm2-tools, fwupd déjà inventorié ; pas d'install redondante. Tests de couverture et d'erreurs sans lecture de clés, partitions réelles ou identifiants. [Contrat W17.3.1](../../../docs/boot-storage-w17.md) : signaux passifs et limites, fixtures PASS ; GRUB/boot externe/LVFS non qualifiés, recette NOT_RUN.
 - [ ] 3.2 [RUNTIME] Recette complémentaire firmware et récupération, après les portes [W05 R1–R3](../receive-secure-boot-w05/tasks.md) : preuve console, LUKS et GPU, entrée UEFI de secours, mises à jour signées supportées, contrôle boot externe/édition GRUB et dépendances TPM/PCR. Aucune écriture ni liaison TPM implicite. NOT_RUN.
 
 ## 4. P1 — périphériques et documents

@@ -26,6 +26,78 @@ def outcome(status, reason, source):
     return {"status": status, "reason": reason, "source": source}
 
 
+STORAGE_STATES = (
+    "luks_ancestor_observed",
+    "no_luks_in_visible_chain",
+    "dm_crypt_without_luks_proof",
+    "mixed_or_unknown",
+    "unknown",
+)
+BOOT_STATES = {
+    "setup_mode": ("user", "setup"),
+    "dbx_presence": ("present", "absent"),
+    "dbx_freshness": (),
+    "lockdown": ("none", "integrity", "confidentiality"),
+    "module_signature_enforcement": ("enabled", "disabled"),
+    "grub_edit_protection": ("not_examined",),
+    "external_boot_policy": ("not_examined",),
+    "firmware_update_support": ("not_examined",),
+}
+
+
+def state(value, allowed):
+    return value if isinstance(value, str) and value in allowed else "unknown"
+
+
+def boot_security_projection(raw):
+    return {
+        key: state(field(raw, key), allowed) for key, allowed in BOOT_STATES.items()
+    }
+
+
+def storage_projection(inventory):
+    raw = field(inventory, "storage_and_boot", "coverage")
+    if (
+        field(inventory, "schema") != "workstation-system-inventory/v1"
+        or field(raw, "schema") != "workstation-storage-coverage/v1"
+    ):
+        raw = None
+    hibernation = field(raw, "hibernation")
+    return {
+        "schema": "workstation-storage-coverage/v1",
+        "mounts": {
+            name: {
+                "scope": state(
+                    field(raw, "mounts", name, "scope"),
+                    ("exact_mount", "covering_mount"),
+                ),
+                "state": state(field(raw, "mounts", name, "state"), STORAGE_STATES),
+            }
+            for name in ("root", "home", "data", "workspace")
+        },
+        "swap": state(field(raw, "swap"), (*STORAGE_STATES, "none_active")),
+        "hibernation": {
+            "capability": state(
+                field(hibernation, "capability"), ("available", "not_advertised")
+            ),
+            "resume_device": state(
+                field(hibernation, "resume_device"), ("configured", "not_configured")
+            ),
+            "resume_storage": state(
+                field(hibernation, "resume_storage"), STORAGE_STATES
+            ),
+            "runtime_acceptance": "NOT_RUN",
+        },
+        "runtime_acceptance": "NOT_RUN",
+    }
+
+
+def storage_warning(coverage):
+    states = [item["state"] for item in coverage["mounts"].values()]
+    states.extend((coverage["swap"], coverage["hibernation"]["resume_storage"]))
+    return any(s in ("no_luks_in_visible_chain", "mixed_or_unknown") for s in states)
+
+
 def inventory_controls(inventory):
     """Use only documented, typed values; never expose versions or device data."""
     if field(inventory, "schema") != "workstation-system-inventory/v1":
@@ -111,6 +183,14 @@ def drift_controls(checks):
 
 def project(checks, inventory, revision, observed_at, backup_coverage=None):
     mapped = inventory_controls(inventory) | drift_controls(checks)
+    coverage = storage_projection(inventory)
+    if storage_warning(coverage):
+        mapped[2] = outcome("WARN", "storage_ancestry_needs_review", INVENTORY)
+    security = boot_security_projection(
+        field(checks, "boot", "detail", "boot_security")
+    )
+    if security["setup_mode"] == "setup" or security["dbx_presence"] == "absent":
+        mapped[26] = outcome("WARN", "firmware_boot_policy_needs_review", DRIFT)
     # User-supplied receipts can flag gaps but cannot attest W17.2.3.
     reported = field(backup_coverage, "status")
     local = field(mapped, 3, "status")
@@ -141,4 +221,6 @@ def project(checks, inventory, revision, observed_at, backup_coverage=None):
         "observed_at": observed_at,
         "controls": controls,
         "backup_coverage": backup_coverage,
+        "storage_coverage": coverage,
+        "boot_security": security,
     }
