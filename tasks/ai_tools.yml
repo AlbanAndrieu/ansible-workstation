@@ -63,3 +63,34 @@
   when: ansible_os_family == 'Debian' and nodejs_enabled and ai_tools_enabled
   become: true
   tags: package, ai_tools
+
+# OpenClaw : le Gateway tourne sur TrueNAS (nabla-openclaw), la Workstation n'est que client.
+# http://127.0.0.1:18789/ passe par la connexion maître SSH (alias ssht) ; ssht-hold et
+# openclaw-truenas-token-sync (dotfiles ~/bin) ajoutent le transfert et copient le jeton.
+- name: ai_tools | Forward the TrueNAS OpenClaw Control UI on every truenas SSH master
+  ansible.builtin.blockinfile:
+    path: "{{ lookup('env', 'HOME') }}/.ssh/config"
+    marker: "# {mark} ANSIBLE MANAGED BLOCK openclaw-truenas"
+    # Avant « Match all » : un bloc Host placé après l'Include commun resterait valide, mais illisible.
+    insertbefore: "^Match all"
+    block: |
+      Host truenas nabla freenas 172.17.0.24
+        # Le Gateway TrueNAS n'écoute que sur sa boucle locale (deploy/truenas/compose.yml).
+        LocalForward 18789 127.0.0.1:18789
+    create: true
+    mode: "0600"
+  when: ansible_os_family == 'Debian' and ai_tools_enabled
+  become: false
+  tags: configure, ai_tools
+
+# L'ancien Gateway local prendrait le port 18789 du tunnel : le garder arrêté (rollback manuel seulement).
+- name: ai_tools | Keep the legacy local OpenClaw Gateway stopped and disabled
+  ansible.builtin.systemd_service:
+    name: openclaw-gateway
+    state: stopped
+    enabled: false
+    scope: user
+  when: ansible_os_family == 'Debian' and ai_tools_enabled
+  become: false
+  failed_when: false
+  tags: service, ai_tools
