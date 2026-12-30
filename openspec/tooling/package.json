@@ -6,6 +6,6 @@
     "node": ">=22.20.0"
   },
   "devDependencies": {
-    "@fission-ai/openspec": "2.4.1"
+    "@fission-ai/openspec": "2.5.0"
   }
 }
