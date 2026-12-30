@@ -75,7 +75,6 @@ def block_paths(raw):
             ):
                 raise ValueError("invalid node")
             visible_physical = physical or kind == "disk"
-            current = state
             if kind == "crypt":
                 if parent_fs == "crypto_LUKS" or state == LUKS:
                     current = LUKS
